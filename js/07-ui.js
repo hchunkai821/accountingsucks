@@ -82,14 +82,34 @@ function actHtml(title,sub,opts){
 }
 function narrow(){return ui.mobile||window.innerWidth<=900}
 function gameLayout(act,focus){
-  $('main').innerHTML=`<div class="game"><section class="stage ${focus?'focus':''}">${pageHead()}<div class="scene" id="scene">${logHtml()}</div><div class="act" id="act">${act}</div></section>
+  const old=document.querySelector('.stage'),keep=old?old.scrollTop||0:0;
+  $('main').innerHTML=`<div class="game"><section class="stage ${focus?'focus':''}">${pageHead()}<div class="scene" id="scene">${logHtml()}</div><div class="act" id="act">${act}</div><button class="jump" id="jump">▾ 往下做選擇</button></section>
     <aside class="side" id="side"><button class="mclose" id="mclose">✕ 關閉</button>${sidebar()}</aside></div>`;
   document.querySelectorAll('[data-ob]').forEach(b=>b.onclick=()=>{const o=ACT[+b.dataset.ob];if(o&&!o.dis)o.f()});
   $('mrec').onclick=()=>document.body.classList.add('drawer');
   $('mclose').onclick=()=>document.body.classList.remove('drawer');
-  fillW();const sc=$('scene');if(sc)sc.scrollTop=sc.scrollHeight;
+  fillW();placeScroll(keep);
 }
-function diceLine(dice){return `<div class="minidice">擲出 <b>${dice.length}</b> 顆骰：${dice.map(v=>`<span class="md p${v} ${v===6?'six':''}">${v}</span>`).join('')}</div>`}
+/* 手機（寬度 740 以下）：故事和選項是同一個捲動區，不會有兩層捲軸。
+   換到新的一步從最上面開始看；同一步多了新卡片就捲到那張卡片；其他重畫（例如分配骰子）停在原地 */
+const onePane=()=>typeof matchMedia==='function'&&matchMedia('(max-width:740px)').matches;
+let lastPane={key:'',n:0};
+function placeScroll(keep){
+  const sc=$('scene');if(!sc)return;
+  const st=document.querySelector('.stage');
+  if(!onePane()||!st||!st.addEventListener){sc.scrollTop=sc.scrollHeight;return}
+  const cards=pageCards().cards,key=cards.length?cards[0].key:'',n=cards.length;
+  if(key!==lastPane.key)st.scrollTop=0;
+  else if(n>lastPane.n){const c=sc.lastElementChild,h=st.querySelector('.pghead');st.scrollTop=keep+c.getBoundingClientRect().top-st.getBoundingClientRect().top-(h?h.offsetHeight:0)-4;}
+  else st.scrollTop=keep;
+  lastPane={key,n};
+  const j=$('jump'),act=$('act');if(!j||!act)return;
+  const chk=()=>j.classList.toggle('on',act.getBoundingClientRect().top>st.getBoundingClientRect().bottom-70);
+  j.onclick=()=>act.scrollIntoView({behavior:'smooth',block:'end'});
+  st.addEventListener('scroll',chk,{passive:true});chk();
+}
+function diceLine(dice){const cols=dice.length>5?Math.ceil(dice.length/2):dice.length;/* 超過 5 顆排成兩排，例如 10 顆是 5＋5 */
+  return `<div class="minidice">擲出 <b>${dice.length}</b> 顆骰：<span class="mdg c${cols}">${dice.map(v=>`<span class="md p${v} ${v===6?'six':''}">${v}</span>`).join('')}</span></div>`}
 function gainChips(g,unit){return chipHtml(SK.filter(k=>g[k]).map(k=>[STATN[k],g[k],unit||'']))||'<p class="hint">沒有帶來變化。</p>'}
 function dicePts(dice,asg){const g={};dice.forEach((v,i)=>{if(asg[i])g[asg[i]]=(g[asg[i]]||0)+v});return g}
 
@@ -248,8 +268,10 @@ function renderYearEnd(){
     :R.next==='admit'?`<div class="result">${S.sy>=4?'重考的一年結束了。再拚一次！':'高中職三年結束了。升學季，開始！'}</div>`
     :R.next==='gadmit'?'<div class="result">🎓 大學畢業了！接下來：研究所推甄、研究所考試，還是直接就業？</div>'
     :R.next==='gradwork'||R.next==='army'?'<div class="result">🎓 碩士畢業！</div>':'';
-  logPush('ye'+Y,'ledger',`年末結算`,`<table class="ledger">${rows||'<tr><td>本年度無收支</td><td class="n">0.00</td></tr>'}<tr class="tot"><td>本期淨額</td><td class="n ${tot<0?'neg':''}">${fmt2(tot)}</td></tr></table>
-    ${noteList(R.notes)}${msg}`);
+  const inc=R.L.reduce((a,b)=>a+Math.max(0,b[1]),0),exp=R.L.reduce((a,b)=>a+Math.min(0,b[1]),0),fold=R.L.length>3;/* 手機只先看合計，明細點開才看 */
+  const sums=fold?`<tr class="sum"><td>收入合計</td><td class="n">${fmt2(inc)}</td></tr><tr class="sum"><td>支出合計</td><td class="n neg">${fmt2(exp)}</td></tr>`:'';
+  logPush('ye'+Y,'ledger',`年末結算`,`<table class="ledger${fold?' foldm':''}">${rows?rows.replace(/<tr>/g,'<tr class="dt">'):'<tr><td>本年度無收支</td><td class="n">0.00</td></tr>'}${sums}<tr class="tot"><td>本期淨額</td><td class="n ${tot<0?'neg':''}">${fmt2(tot)}</td></tr></table>
+    ${fold?`<button class="ledmore" data-n="${R.L.length}">看 ${R.L.length} 筆明細 ▾</button>`:''}${noteList(R.notes)}${msg}`);
   let opts;
   if(R.next==='death')opts=[{t:'翻到人生最後一頁 ▸',main:1,f:()=>endGame('death')}];
   else if(R.next==='crash')opts=[{t:'翻到人生最後一頁 ▸',main:1,f:()=>endGame('crash')}];
@@ -319,12 +341,12 @@ function renderAdmit(){
     list=cands.map(u=>{const p=admChance(u);const on=A.picks.includes(u.id);const dis=p<=0&&!dist;
       const extra=(ch==='star'||ch==='vstar')?`・繁星校排需前 ${u.star}%`:'';
       return `<div class="offer ${on?'sel':''} ${dis?'off':''}"><div><b>${uniName(u)}</b><div class="meta">遊戲門檻 ${u.cut?cutLbl(u):'寬鬆'}${extra}</div><div class="meta">📋 ${u.ref||''}</div><div class="meta">${u.desc}</div></div>${dist?(p?'<span class="pct hi">落點內</span>':'<span class="pct lo">超出落點</span>'):pctTag(p)}<button class="btn sm ${on?'':'ghost'}" data-pk="${u.id}" ${dis||(!on&&A.picks.length>=C.max)?'disabled':''}>${on?'已選':'選擇'}</button></div>`}).join('');
-    footer=`<div class="row"><button class="btn" id="sub" ${A.picks.length?'':'disabled'}>${dist?'送出志願，等待分發':'送出申請'} ▸</button>${A.ch<A.chs.length-1?'<button class="btn ghost" id="skipch">放棄這個管道 ▸</button>':''}<span class="hint">最多選 ${C.max} 個${dist?'，會由錄取分數高到低分發':''}</span></div>`;
+    footer=`<div class="row pickfoot"><button class="btn" id="sub" ${A.picks.length?'':'disabled'}>${dist?'送出志願，等待分發':'送出申請'} ▸</button>${A.ch<A.chs.length-1?'<button class="btn ghost" id="skipch">放棄這個管道 ▸</button>':''}<span class="hint">最多選 ${C.max} 個${dist?'，會由錄取分數高到低分發':''}</span></div>`;
   }else{
     const okRes=A.res.filter(r=>r.ok);
     list=A.res.map(r=>{const u=UNIS.find(x=>x.id===r.id);return `<div class="offer ${r.ok?'sel':''}"><div><b>${uniName(u)}</b><div class="meta">${r.ok?'🎉 錄取！':r.skip?'已分發到更前面的志願':'未錄取'}</div></div>${r.ok?`<button class="btn gold" data-acc="${u.id}">就讀這裡</button>`:''}</div>`}).join('');
     const last=A.ch>=A.chs.length-1;
-    footer=`<div class="row">${!last?`<button class="btn ${okRes.length?'ghost':''}" id="nextch">${okRes.length?'放棄錄取，挑戰下一個管道':'前往下一個管道'}：${CHN[A.chs[A.ch+1]].n} ▸</button>`:''}
+    footer=`<div class="row pickfoot">${!last?`<button class="btn ${okRes.length?'ghost':''}" id="nextch">${okRes.length?'放棄錄取，挑戰下一個管道':'前往下一個管道'}：${CHN[A.chs[A.ch+1]].n} ▸</button>`:''}
       ${last&&!okRes.length?`${!S.flags.retake?'<button class="btn" id="retake">重考一年 ▸</button>':''}<button class="btn ghost" id="work">直接就業 ▸</button>`:''}
       ${isVoc(S)&&S.flags.earlyWork?'<button class="btn ghost" id="work">不升學，直接就業 ▸</button>':''}</div>`;
   }
@@ -349,11 +371,11 @@ function renderGAdmit(){
   if(!G.res){
     list=GRADS.map(g=>{const p=gChance(g);const on=G.picks.includes(g.id);const dis=p<=0;
       return `<div class="offer ${on?'sel':''} ${dis?'off':''}"><div><b>${g.n}・${g.g}</b><div class="meta">${g.fx}${g.need?'・需修過資工課':''}</div></div>${pctTag(p)}<button class="btn sm ${on?'':'ghost'}" data-gp="${g.id}" ${dis||(!on&&G.picks.length>=3)?'disabled':''}>${on?'已選':'選擇'}</button></div>`}).join('');
-    footer=`<div class="row"><button class="btn" id="gsub" ${G.picks.length?'':'disabled'}>送出 ▸</button>${isRec?'<button class="btn ghost" id="gnext">不推甄，直接考試 ▸</button>':''}<button class="btn ghost" id="gwork">不讀研究所，直接就業 ▸</button><span class="hint">最多選 3 個</span></div>`;
+    footer=`<div class="row pickfoot"><button class="btn" id="gsub" ${G.picks.length?'':'disabled'}>送出 ▸</button>${isRec?'<button class="btn ghost" id="gnext">不推甄，直接考試 ▸</button>':''}<button class="btn ghost" id="gwork">不讀研究所，直接就業 ▸</button><span class="hint">最多選 3 個</span></div>`;
   }else{
     const okR=G.res.filter(r=>r.ok);
     list=G.res.map(r=>{const g=GRADS.find(x=>x.id===r.id);return `<div class="offer ${r.ok?'sel':''}"><div><b>${g.n}・${g.g}</b><div class="meta">${r.ok?'🎉 錄取！':'未錄取'}</div></div>${r.ok?`<button class="btn gold" data-gacc="${g.id}">就讀這裡</button>`:''}</div>`}).join('');
-    footer=`<div class="row">${isRec?`<button class="btn ${okR.length?'ghost':''}" id="gnext">${okR.length?'放棄推甄錄取，挑戰考試':'參加研究所考試'} ▸</button>`:''}<button class="btn ghost" id="gwork">直接就業 ▸</button></div>`;
+    footer=`<div class="row pickfoot">${isRec?`<button class="btn ${okR.length?'ghost':''}" id="gnext">${okR.length?'放棄推甄錄取，挑戰考試':'參加研究所考試'} ▸</button>`:''}<button class="btn ghost" id="gwork">直接就業 ▸</button></div>`;
   }
   $('main').innerHTML=`<div class="grid"><div><div class="card">
     <div class="phase">${G.chs.map((c,i)=>`<span class="${i===G.ch?'on':i<G.ch?'done':''}">${c==='rec'?'研究所推甄':'研究所考試'}</span>`).join('')}<span>就業</span></div>
@@ -426,6 +448,12 @@ function renderEnd(){
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.badge[title]');if(!b)return;const box=b.closest('.badges');if(!box)return;
   let tip=box.nextElementSibling;if(!tip||!tip.classList.contains('badgetip')){tip=document.createElement('div');tip.className='badgetip';box.after(tip)}
   const same=tip.dataset.k===b.textContent;tip.dataset.k=same?'':b.textContent;tip.textContent=same?'':`${b.textContent.replace('★ ','')}：${b.title}`;tip.classList.toggle('on',!same)});
+/* 手機：年末結算的明細、學校卡片的詳情，點一下展開 */
+document.addEventListener('click',e=>{
+  const t=e.target;if(!t.closest)return;
+  const m=t.closest('.ledmore');if(m){const tb=m.previousElementSibling;if(tb){const on=tb.classList.toggle('open');m.textContent=on?'收起明細 ▴':`看 ${m.dataset.n} 筆明細 ▾`}return}
+  const o=t.closest('.offers .offer');if(o&&!t.closest('button'))o.classList.toggle('open');
+});
 let confirmReset=false;
 function setConfirmReset(v){confirmReset=v}
 const STRATN={balanced:'穩健平衡',career:'衝事業',cert:'考證照',life:'享受人生'};
