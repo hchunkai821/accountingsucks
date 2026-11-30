@@ -64,4 +64,4 @@ X('se_ye3',s=>SEA('yearend')(s)&&s.age>=16,'【年終限定】年度的最後一
   ['跟朋友一起去跨年','net',6,{net:1},'倒數的時候，你們一起大喊：「借貸平衡！」旁邊的人都在看。',{hp:-1},'人太多了，擠到腳都踩腫了。'],{once:1,pri:.35}),
 ];
 for(const e of EVENTS_SEASON)EVENTS.push(e);
-function seasonBanner(sea){const S2=SEASONS[sea];return S2?`<div class="season">${S2.icon} 限時活動：<b>${S2.n}</b>（${S2.range}）・限定事件和限定成就開放中</div>`:''}
+function seasonBanner(sea){const S2=SEASONS[sea];return S2?`<div class="season">${S2.icon} 限時活動：<b>${S2.n}</b><span class="long">（${S2.range}）・限定事件和限定成就開放中</span></div>`:''}

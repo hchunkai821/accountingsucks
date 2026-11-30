@@ -6,10 +6,10 @@ const root = path.join(__dirname, '..');
 /* 照 index.html 裡 script 的順序載入（順序很重要） */
 const files = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="(js\/[^"?]+)/g)].map(m => m[1]);
 const el = () => ({ innerHTML: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, value: '', querySelector: () => null, querySelectorAll: () => [], appendChild() {}, remove() {}, isConnected: false });
-global.document = { getElementById: el, querySelectorAll: () => [], querySelector: el, createElement: el, body: { classList: { toggle() {}, add() {}, remove() {} }, contains: () => true, appendChild() {} } };
+global.document = { addEventListener() {}, getElementById: el, querySelectorAll: () => [], querySelector: el, createElement: el, body: { classList: { toggle() {}, add() {}, remove() {} }, contains: () => true, appendChild() {} } };
 global.window = { scrollTo() {}, matchMedia: () => ({ matches: true }), innerWidth: 1200 }; global.navigator = {};
 global.location = { search: '', origin: '', pathname: '/' }; global.localStorage = { getItem: () => null, setItem() {} };
-global.matchMedia = global.window.matchMedia; global.requestAnimationFrame = f => f();
+global.matchMedia = global.window.matchMedia; global.requestAnimationFrame = f => f(); global.addEventListener = () => {};
 /* 每個檔案依序在同一個全域環境執行（跟瀏覽器載入 <script> 一樣，彼此共用頂層變數） */
 for (const f of files) new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: path.join(root, f) }).runInThisContext();
 const G = new vm.Script('({get S(){return S},ui,setupDice,newGame,autoStep,AUTO,endingTitle,TRAITS,EVENTS,SUDDEN})', { filename: 'simulate-bridge' }).runInThisContext();

@@ -30,26 +30,12 @@ function sidebar(){
     <div class="kv"><span>本年績效</span><span>${S.perf}</span></div>`:''}
     ${S.fans?`<div class="kv"><span>粉絲</span><span>${S.fans} 萬</span></div>`:''}
     ${S.clients&&inJob(S,'selfbook','selfcpa')?`<div class="kv"><span>客戶數</span><span>${S.clients}</span></div>`:''}
-    ${S.phase==='work'&&S.W?`<div class="kv"><span>景氣</span><span class="t">${ECON[econNow()][1]} ${ECON[econNow()][0]}・${SECTORS[eraOf(S.year).hot].n}</span></div>`:''}${S.phase==='work'&&S.lastLive?`<div class="kv"><span>FIRE 目標</span><span>${fmt(fireTarget())} 萬</span></div>`:''}${S.phase==='work'?`<div class="kv"><span>家庭</span><span class="t">${S.married?'已婚':'單身'}${S.kids?`・${S.kids} 個孩子`:''}${S.house?'・有房':''}</span></div>`:''}
+    ${S.phase==='work'&&S.W?`<div class="kv"><span>景氣</span><span class="t">${ECON[econNow()][1]} ${ECON[econNow()][0]}・${SECTORS[eraOf(S.year).hot].n}</span></div>`:''}${S.phase==='work'&&S.lastLive?`<div class="kv"><span title="存款達到每年開銷的 25 倍（4% 法則），就可以提早退休">提早退休目標</span><span>${fmt(fireTarget())} 萬（${firePct()}%）</span></div>`:''}${S.phase==='work'?`<div class="kv"><span>家庭</span><span class="t">${famText()}${S.house?'・有房':''}</span></div>`:''}
     </div></div>
     <div class="card"><h3>稱號・特質・證照</h3><div class="badges">${titleBadges(S)}<span class="badge trait">${TRAITS[S.trait].name}</span>${fl}${certs}${prog}</div></div>
     <div class="card logcard"><h3>生涯紀錄</h3><div class="log">${S.log.slice().reverse().map(l=>`<div><span class="y">${l.y}・${l.a}</span>${l.t?`<b>${l.t}</b> `:''}${l.h}</div>`).join('')||'<div class="hint">人生的第一筆分錄還沒寫下。</div>'}</div></div>`;
 }
-function phaseBar(cur){
-  const p=[['plan','年初・配點'],['e1','事件 1'],['e2','事件 2'],['e3','事件 3'],['yearend','年末・結算']];
-  let c=cur;if(cur==='event'||cur==='evres')c='e'+(S.stage==='evres'?S.evN:S.evN+1);
-  const idx=p.findIndex(x=>x[0]===c);
-  return `<div class="phase">${p.map((x,i)=>`<span class="${i===idx?'on':i<idx?'done':''}">${x[1]}</span>`).join('')}</div>`;
-}
-function stageHead(){
-  let sub;
-  if(S.phase==='hs')sub=`${S.edu.hs.n}｜${identity()}`;
-  else if(S.phase==='uni')sub=S.job?.key==='grad'?`${S.edu.grad.n} ${S.edu.grad.g}｜${identity()}`:`${uniName(S.edu.uni)}｜${identity()}`;
-  else sub=`${jobTitle()}${S.job&&!S.job.special?`｜${JOBS[S.job.key].name}`:''}`;
-  const money=`存款 <b class="${S.cash<0?'neg':''}">${fmt(S.cash)}</b> 萬${S.phase==='work'&&S.job?`・年薪 <b>${fmt(jobSalary())}</b> 萬`:''}`;
-  return `<h2>${S.year} 年・${S.age} 歲</h2><p class="lead">${sub}<br><span class="money">${money}</span></p>`;
-}
-function pips(v){const L={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[Math.min(v,6)];return `<span class="pips">${[0,1,2,3,4,5,6,7,8].map(i=>`<i class="${L.includes(i)?'on':''}"></i>`).join('')}</span>`}
+function pips(v){const L={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[Math.min(v,6)];return `<span class="pips p${Math.min(v,6)}">${[0,1,2,3,4,5,6,7,8].map(i=>`<i class="${L.includes(i)?'on':''}"></i>`).join('')}</span>`}
 /* 能力骰（仿棒球人生）：先按「擲骰」才知道點數；之後照順序，點一下能力就把目前這顆骰子加進去 */
 /* ===== 版型：左邊「故事紀錄」一張張卡片往下長，右邊「行動面板」放目前要做的選擇（仿棒球人生） ===== */
 function whoLine(){
@@ -73,8 +59,9 @@ function pageCards(){
 function stepLabel(){
   const st=S.stage;if(st==='dm')return '雙主修／輔系';
   if(st==='junior')return '會考前';if(st==='kaikao')return '會考放榜';if(st==='plan')return '年初';
+  if((st==='event'||st==='evres')&&S.ev&&S.ev.life)return S.ev.kind||'人生大事';
   if(st==='event')return `事件 ${S.evN+1} / 3`;if(st==='evres')return `事件 ${S.evN} / 3`;
-  if(st==='yearend')return '年末結算';if(st==='jobhunt')return '找工作';return '';
+  if(st==='yearend')return '年末結算';if(st==='jobhunt')return '找工作';if(st==='army')return '入伍';return '';
 }
 const MINI_KEYS=['roll','alloc','plan','jroll','jdone'];
 function logHtml(){
@@ -102,7 +89,7 @@ function gameLayout(act,focus){
   $('mclose').onclick=()=>document.body.classList.remove('drawer');
   fillW();const sc=$('scene');if(sc)sc.scrollTop=sc.scrollHeight;
 }
-function diceLine(dice){return `<div class="minidice">擲出 <b>${dice.length}</b> 顆骰：${dice.map(v=>`<span class="md ${v===6?'six':''}">${v}</span>`).join('')}</div>`}
+function diceLine(dice){return `<div class="minidice">擲出 <b>${dice.length}</b> 顆骰：${dice.map(v=>`<span class="md p${v} ${v===6?'six':''}">${v}</span>`).join('')}</div>`}
 function gainChips(g,unit){return chipHtml(SK.filter(k=>g[k]).map(k=>[STATN[k],g[k],unit||'']))||'<p class="hint">沒有帶來變化。</p>'}
 function dicePts(dice,asg){const g={};dice.forEach((v,i)=>{if(asg[i])g[asg[i]]=(g[asg[i]]||0)+v});return g}
 
@@ -134,18 +121,12 @@ function bindDice(p,o){
   if(q('auto'))q('auto').onclick=()=>{o.auto();ui.flash=null;o.rerender()};
   if(q('ok'))q('ok').onclick=()=>{ui.flash=null;o.ok()};
 }
-function allocWidget(base,alloc,left,prefix){
-  return SK.map(k=>{const n=alloc[k]||0;const v=allocVal(base[k],n);const nxt=allocVal(base[k],n+1)-v;
-    return `<div class="alloc"><span title="${STATD[k]}">${STATN[k]}</span><div class="bar"><b data-w="${v}"></b><i data-w="${base[k]}"></i></div><span class="n">${v}${n?` <em>(+${v-base[k]})</em>`:''}</span><button class="pm" data-${prefix}m="${k}" ${n?'':'disabled'}>−</button><button class="pm" data-${prefix}p="${k}" ${left>0&&nxt>0?'':'disabled'} title="+${nxt}">+</button></div>`}).join('')
-   +`<p class="hint m6t">每點 +3；能力 60 以上每點 +2，80 以上每點 +1。滑過能力名稱可看用途。</p>`;
-}
 function renderSetup(){
   const trs=Object.entries(TRAITS).map(([k,v])=>`<button class="opt ${ui.trait===k?'on':''}" data-tr="${k}"><b>${v.name}</b><small>${v.desc}</small></button>`).join('');
   $('main').innerHTML=`<div class="onepage"><div class="card setup">
-    ${seasonBanner(currentSeason())}
-    ${ui.challenge?`<div class="result mb12">🔗 朋友邀請你挑戰同一個世界（種子 ${esc(ui.seed)}）。同樣的世界，你會活出不一樣的人生嗎？</div>`:''}
+    <div class="setupbar">${seasonBanner(currentSeason())}${ui.challenge?`<div class="result mb12">🔗 朋友邀請你挑戰同一個世界<span class="long">（種子 ${esc(ui.seed)}）。同樣的世界，你會活出不一樣的人生嗎？</span></div>`:''}</div>
     <h2>這是誰的人生？</h2>
-    <div class="namebox"><input id="pname" maxlength="8" placeholder="輸入你的名字（可以不填）" value="${esc(ui.name||'')}" autocomplete="off"><span class="hint">名字會出現在故事裡</span></div>
+    <div class="namebox"><input id="pname" maxlength="8" placeholder="輸入你的名字（可以不填）" value="${esc(ui.name||'')}" autocomplete="off"><span class="gsel" role="group" aria-label="性別">${[['m','男生'],['f','女生']].map(([k,n])=>`<button class="btn sm ghost ${ui.gender===k?'on':''}" data-g="${k}" aria-pressed="${ui.gender===k}">${n}</button>`).join('')}</span><span class="hint" id="gerr">${ui.gerr?'<b class="neg">請先選擇性別</b>':'名字會出現在故事裡'}</span></div>
     <h3 class="mt14">你是個什麼樣的人？</h3>
     <div class="opts">${trs}</div>
     <div class="row"><button class="btn big" id="go">開始人生 ▸</button></div>
@@ -156,11 +137,12 @@ function renderSetup(){
     </details></div></div>`;
   document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{ui.name=$('pname').value;ui.trait=b.dataset.tr;renderSetup()});
   $('pname').oninput=e=>{ui.name=e.target.value};
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ui.name=$('pname').value;ui.gender=b.dataset.g;ui.gerr=0;renderSetup()});
   bindInstall();$('codex').onclick=openCodex;
   $('reseed').onclick=()=>{ui.seed=String(Math.floor(100000+rnd()*900000));renderSetup()};
   $('seed').onchange=e=>{ui.seed=cleanSeed(e.target.value)||'1';renderSetup()};
   $('fs').onclick=()=>{ui.big=!ui.big;document.body.classList.toggle('big',ui.big);renderSetup()};
-  $('go').onclick=()=>{ui.name=$('pname').value;ui.seed=cleanSeed($('seed').value)||ui.seed;newGame()};
+  $('go').onclick=()=>{ui.name=$('pname').value;if(!ui.gender){ui.gerr=1;renderSetup();return}ui.seed=cleanSeed($('seed').value)||ui.seed;newGame()};
   const more=document.querySelector('details.more');if(ui.moreOpen)more.open=true;more.ontoggle=()=>{ui.moreOpen=more.open};
 }
 function chooseHS(id){
@@ -169,25 +151,6 @@ function chooseHS(id){
   setupPlan();render();
 }
 function chipHtml(chips){return chips&&chips.length?`<div class="chips">${chips.filter(c=>c[1]).map(c=>`<span class="chip ${c[1]>0?'up':'dn'}">${c[0]} ${sign(c[1])}${c[2]||''}</span>`).join('')}</div>`:''}
-function planFlavor(){
-  if(S.phase==='hs'){
-    if(S.sy>=4)return '重考的一年。補習班的冷氣很冷，但你的決心很熱。';
-    const v=isVoc(S);
-    return v?['高職新生，第一次摸到傳票和帳簿。','高二，檢定、競賽、統測，選擇變多了。','高三，統測倒數。技優、甄選、登記分發，你要走哪一條？'][S.sy-1]
-            :['高一新生，一切都很新鮮。','高二，學習歷程要開始累積了。','高三，學測倒數。繁星、個申、分科，三條路都在前面。'][S.sy-1];
-  }
-  if(S.phase==='uni'){
-    if(S.job?.key==='grad')return S.job.yrs?'碩二，論文和求職同時進行。':'碩一，修課、讀 paper、找指導教授。';
-    return ['大一，初會、經濟學、微積分。','大二，中會讓很多人懷疑人生。','大三，審計、稅法、成會。實習與專題的分水嶺。','大四，研究所推甄、考試、還是直接就業？'][Math.min(S.sy,4)-1];
-  }
-  return S.job?JOBS[S.job.key].flavor:'目前沒有工作。積極投履歷，年底能拿到更多機會。';
-}
-function offersHtml(isFresh){
-  return S.offers.map((o,i)=>{const J=JOBS[o.k];
-    const sal=J.special?'收入浮動':`${J.lad[o.lvl][0]}・年薪約 ${J.lad[o.lvl][1]} 萬`;
-    return `<div class="offer ${o.sp?'special':''}"><div><b>${J.name}</b>${o.why?` <span class="chip up">${o.why}</span>`:''}<div class="meta">${sal}${J.cost?`・初期投入 ${J.cost} 萬`:''}</div><div class="meta">${J.flavor}</div></div><button class="btn ${o.sp?'gold':''}" data-o="${i}">${S.job?'轉換跑道':'接受'}</button></div>`}).join('');
-}
-function bindOffers(){document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>acceptOffer(+b.dataset.o))}
 /* 遊戲第一關：國中三年的累積（種子已鎖定） */
 function renderJunior(){
   logPush('jr','story','國三・會考前',`<div class="story"><p>會考前最後一個月，教室後面的倒數牌翻到了「30」。你看著桌上那疊模擬考卷，回想這三年：是不是每天都有好好念書？還是把時間花在了別的地方？</p></div>`);
@@ -205,14 +168,17 @@ function renderKaikao(){
   gameLayout(actHtml('要選哪一條路？','會考成績決定你能選的學校。',HSS.map(h=>{const ok=K.tier<=h.tier;
     return {t:h.n,s:`${h.desc}<br>${h.k==='voc'?'→ 統測／技優／四技':'→ 學測／繁星／個申／分科'}${ok?'':'｜會考成績未達'}`,dis:!ok,f:()=>chooseHS(h.id)}})));
 }
+/* 每個能力有什麼用（點開才顯示，手機也看得到） */
+function statHelp(){return `<details class="stathelp"><summary>每個能力有什麼用？</summary><ul>${SK.map(k=>`<li><b>${STATN[k]}</b>：${STATD[k]}</li>`).join('')}</ul></details>`}
 function renderPlan(){
   const Y=S.year;
   logPush('st'+Y,'story',`新的一年`,`<div class="story">${storyFor()}</div>${newsLine()}`);
   let act;const acts=actionList();const exams=availExams();
   if(!S.rolled){
-    act=actHtml('年初特訓','新的一年開始了。擲出能力骰，決定今年要在哪方面成長。',[{t:'🎲 擲骰',s:`${S.dice.length} 顆骰`,main:1,f:()=>{S.rolled=true;logPush('roll'+Y,'','年初特訓',diceLine(S.dice));renderPlan();animDice()}}]);
+    tip('plan','每年先擲骰分配能力，再選兩件事做，接著遇到三個事件。懶得一年一年慢慢玩，可以按「這一年交給自動模擬」，年底會停下來給你看結果。');
+    act=actHtml('年初特訓','新的一年開始了。擲出能力骰，決定今年要在哪方面成長。',[{t:'🎲 擲骰',s:`${S.dice.length} 顆骰`,main:1,f:()=>{S.rolled=true;logPush('roll'+Y,'','年初特訓',diceLine(S.dice));renderPlan();animDice()}},{t:'⏩ 這一年交給自動模擬',s:'自動配點、選行動、做選擇，年末結算再停下來',f:autoYear}]);
   }else if(!S.diceDone){
-    act=`<div class="act-t">分配訓練成果</div><div class="act-s">點一下能力，就把亮起來的那顆骰子加進去</div>`+diceWidget({p:'a',dice:S.dice,asg:S.asg,st:S.st,prog:S.prog,base:S.pb.st,okText:'確認 ▸'});
+    act=`<div class="act-t">分配訓練成果</div><div class="act-s">點一下能力，就把亮起來的那顆骰子加進去</div>${statHelp()}`+diceWidget({p:'a',dice:S.dice,asg:S.asg,st:S.st,prog:S.prog,base:S.pb.st,okText:'確認 ▸'});
   }else if(S.acts.length<2||(S.acts.includes('exam')&&!S.examT)){
     const back={t:'↩ 重選',f:()=>{S.acts=[];S.examT=null;renderPlan()}};
     if(S.acts.length<2){
@@ -234,23 +200,46 @@ function renderEvent(){
   logPush('roll'+Y,'','年初特訓',diceLine(S.dice));
   logPush('alloc'+Y,'','訓練成果',gainChips(dicePts(S.dice,S.asg),' 點'));
   logPush('plan'+Y,'','今年的計畫',`<p>${S.acts.map(id=>actionList().find(a=>a.id===id)?.n).filter(Boolean).join('、')}${S.acts.includes('exam')&&S.examT?`（報考${EXAMS[S.examT].name}）`:''}</p>${chipHtml(S.planChips)}`);
-  const slot=(S.phase==='work'?['春','夏','秋冬']:['上學期','寒暑假','下學期'])[Math.min(R?S.evN-1:S.evN,2)];
+  if(!R){if(E.raw)tip('love','感情值靠日常相處累積：花越多時間和錢，感情值加越多；敷衍的話會下降。感情值 40 可以交往，65 可以結婚，婚後 60 可以生小孩。');else if(!E.life)tip('event','每個事件都有高、中、低三種風險，成功率固定是 35%／50%／70%。高風險成功時收穫最大，失敗時也最慘。')}
+  const slot=slotOf(E,R);
   let act;
   if(!R){
     logPush(`ev${Y}-${S.evN}`,E.sud?'bad':'',`${slot}｜${E.sud?'⚡ ':''}${E.t}`,`<p>${E.x}</p>`);
-    act=actHtml(`事件｜${E.t}`,`${slot}${E.sud?'・突發事件':''}${E.ai?'・AI 事件':''}`,E.c.map((c,i)=>{const T=c.tier||0;
+    act=actHtml(`${E.life?(E.kind||'人生大事'):'事件'}｜${E.t}`,`${E.life?(E.sub||'不算在今年的三個事件裡'):slot}${E.sud?'・突發事件':''}`,E.c.map((c,i)=>{const T=c.tier||0;
       const mod=c.d?((c.d.s?Math.floor((S.st[c.d.s]-50)/10):0)+tChk(c.d.s||'luck')):0;const fp=tierP(c);const p=fp!=null?fp:c.d?clamp((21-(c.d.dc-mod))/20,.05,.95):1;
       const amp=E.sud?'':`・影響幅度${['小','小','中','大'][T]}`;
+      if(c.run)return {t:c.t,s:c.sub||'',warn:!!c.warn,f:()=>chooseOpt(i)};
       return {t:c.t,s:c.d?`成功率 ${Math.round(p*100)}%${fp!=null?(luckyNow()?'（天選之人加成）':unluckyNow()?'（衰神附體）':''):`｜${c.d.s?`看${STATN[c.d.s]}`:'純看運氣'}`}${amp}`:S.ev.noChoice?'沒有選擇，只能承受':`必定成功${amp}`,warn:T===3,f:()=>chooseOpt(i)}}));
   }else{
     const verdict=R.roll===20?'大成功！':R.roll===1?'大失敗……':R.ok?'成功':'失敗';
     logPush(`res${Y}-${S.evN}`,R.roll==null?'':R.ok?'good':'bad',`你選擇：${R.label}`,
       `${R.roll!=null?`<div class="rollline">🎲 擲出 <b>${R.roll}</b>${R.stat?`，${STATN[R.stat]}修正 ${sign(R.mod)}`:''}，需要 ${R.dc} 以上 → <b class="${R.ok?'up':'dn'}">${verdict}</b></div>`:''}<p>${R.r}</p>${chipHtml(R.chips)}${R.title?`<div class="tl-get"><b>${R.title}</b></div>`:''}`);
-    act=actHtml('','',[{t:S.dead?'翻到人生最後一頁 ▸':S.evN<3?`下一個事件（${S.evN+1}/3）▸`:'年末結算 ▸',main:1,f:afterEvent}]);
+    act=actHtml('','',[{t:S.dead?'翻到人生最後一頁 ▸':S.evN<3?`下一個事件（${S.evN+1}/3）▸`:S.lifeQ&&S.lifeQ.length?`${S.lifeQ[0].kind||'人生大事'} ▸`:'年末結算 ▸',main:1,f:afterEvent}]);
   }
   gameLayout(act);
 }
+/* 年末的提示：好事和壞事直接顯示，其他的超過兩則就收起來 */
+function noteList(ns){
+  if(!ns.length)return '';const li=n=>`<li class="${n[0]}">${n[1]}</li>`;
+  const key=ns.filter(n=>n[0]),rest=ns.filter(n=>!n[0]);
+  if(rest.length<=2)return `<ul class="notes">${ns.map(li).join('')}</ul>`;
+  return `${key.length?`<ul class="notes">${key.map(li).join('')}</ul>`:''}<details class="morenotes"><summary>其他 ${rest.length} 則</summary><ul class="notes">${rest.map(li).join('')}</ul></details>`;
+}
+/* 第一次遇到時的小提示：每個提示只出現一次（記在這台裝置的瀏覽器裡） */
+function tip(k,t){
+  if(AUTO.on)return;let seen={};try{seen=JSON.parse(localStorage.getItem('as_tips')||'{}')||{}}catch(e){seen={}}
+  if(seen[k]||(S.tips&&S.tips[k]))return;(S.tips=S.tips||{})[k]=1;seen[k]=1;try{localStorage.setItem('as_tips',JSON.stringify(seen))}catch(e){}
+  logPush('tip-'+k+S.year,'gold','💡 小提示',`<p>${t}</p>`);
+}
+/* 事件標題前面的時間：季節限定、人生大事，或是今年的第幾個事件（春夏秋冬／上學期、寒假、下學期） */
+function slotOf(E,R){
+  if(E.id&&E.id.startsWith('se_'))return '季節限定';
+  if(E.life)return E.kind||'人生大事';
+  const names=S.phase==='work'?['春','夏','秋冬']:['上學期','寒假','下學期'];
+  return names[Math.min(R?S.evN-1:S.evN,2)];
+}
 function renderYearEnd(){
+  tip('yearend','年末結算會算這一年的收入和支出。存款變成負的，就要開始付利息；欠太多，還會走到債務協商、更生。');
   const R=S.report,Y=S.year;
   const tot=R.L.reduce((a,b)=>a+b[1],0);
   const rows=R.L.map(r=>`<tr><td>${r[0]}</td><td class="n ${r[1]<0?'neg':''}">${fmt2(r[1])}</td></tr>`).join('');
@@ -258,14 +247,15 @@ function renderYearEnd(){
     :R.next==='crash'?'<div class="result bad">再也撐不住了。醫生說：「你需要的不是休假，是退休。」</div>'
     :R.next==='admit'?`<div class="result">${S.sy>=4?'重考的一年結束了。再拚一次！':'高中職三年結束了。升學季，開始！'}</div>`
     :R.next==='gadmit'?'<div class="result">🎓 大學畢業了！接下來：研究所推甄、研究所考試，還是直接就業？</div>'
-    :R.next==='gradwork'?'<div class="result">🎓 碩士畢業！</div>':'';
+    :R.next==='gradwork'||R.next==='army'?'<div class="result">🎓 碩士畢業！</div>':'';
   logPush('ye'+Y,'ledger',`年末結算`,`<table class="ledger">${rows||'<tr><td>本年度無收支</td><td class="n">0.00</td></tr>'}<tr class="tot"><td>本期淨額</td><td class="n ${tot<0?'neg':''}">${fmt2(tot)}</td></tr></table>
-    ${R.notes.length?`<ul class="notes">${R.notes.map(n=>`<li class="${n[0]}">${n[1]}</li>`).join('')}</ul>`:''}${msg}`);
+    ${noteList(R.notes)}${msg}`);
   let opts;
   if(R.next==='death')opts=[{t:'翻到人生最後一頁 ▸',main:1,f:()=>endGame('death')}];
   else if(R.next==='crash')opts=[{t:'翻到人生最後一頁 ▸',main:1,f:()=>endGame('crash')}];
   else if(R.next==='admit')opts=[{t:isVoc(S)?'參加統測 ▸':'參加學測 ▸',main:1,f:startAdmit}];
   else if(R.next==='gadmit')opts=[{t:'前往畢業後的十字路口 ▸',main:1,f:startGAdmit}];
+  else if(R.next==='army')opts=[{t:'收到入伍通知 ▸',main:1,f:()=>{S.stage='army';render()}}];
   else if(R.next==='dm')opts=[{t:'申請雙主修／輔系 ▸',s:'看學力和系排，不一定會上；上了就多一條出路',main:1,f:startDM},{t:'不申請，進入下一學年 ▸',s:S.sy<=1?'大二還有一次機會':'這是最後一次機會',f:stay}];
   else{
     opts=offerOpts();
@@ -273,7 +263,7 @@ function renderYearEnd(){
     if(fireOK())opts.push({t:'🔥 提早退休（FIRE）',s:'存款已達年支出 25 倍（4% 法則）',f:()=>{S.achv.add('財富自由');endGame('fire')}});
     if(S.age>=60&&S.phase==='work')opts.push({t:'申請退休',s:'結束職涯，結算人生',f:()=>endGame('retire')});
   }
-  gameLayout(actHtml(S.offers.length&&!['death','crash','admit','gadmit','dm'].includes(R.next)?(S.job?'年底有新的機會':'有公司向你招手'):'接下來呢？','',opts));
+  gameLayout(actHtml(S.offers.length&&!['death','crash','admit','gadmit','dm','army'].includes(R.next)?(S.job?'年底有新的機會':'有公司向你招手'):'接下來呢？','',opts));
 }
 function renderDM(){
   const D=S.dmS,u=S.edu.uni,Y=S.year,P=dmPol(u),L=dmList(S),types=dmTypes();
@@ -302,6 +292,15 @@ function renderDM(){
 function offerOpts(){
   return S.offers.map((o,i)=>{const J=JOBS[o.k];const sal=J.special?'收入浮動':`${J.lad[o.lvl][0]}・年薪約 ${J.lad[o.lvl][1]} 萬`;
     return {t:`${S.job?'轉換跑道':'接受'}：${J.name}`,s:`${sal}${J.cost?`・初期投入 ${J.cost} 萬`:''}${o.why?`｜${o.why}`:''}<br>${J.flavor}`,main:o.sp,f:()=>acceptOffer(i)}});
+}
+/* 家庭：已婚會寫另一半的名字和工作 */
+/* 存款達到提早退休目標的百分比（負的存款算 0%） */
+function firePct(){return Math.max(0,Math.min(100,Math.floor(S.cash/fireTarget()*100)))}
+function famText(){const L=S.lv;const st=L?{crush:'曖昧中',dating:'交往中',married:'已婚'}[L.st]:null;const t=st?`${st}（感情 ${L.aff}）`:(S.married?'已婚':'單身');return t+(S.kids?`・${S.kids} 個孩子`:'')}
+/* 入伍：男生畢業後服一年義務役 */
+function renderArmy(){
+  logPush('army'+S.year,'','📮 入伍通知',`<p>兵役課寄來一張入伍通知。2005 年以後出生的男生要服一年義務役，服完才開始找工作。</p>`);
+  gameLayout(actHtml('要怎麼當兵？','一年期義務役・月薪約 2.6 萬',Object.entries(ARMY).map(([k,a])=>({t:a.n,s:a.fx,f:()=>serveArmy(k)}))));
 }
 function renderJobhunt(){
   logPush('jh'+S.year,'',`找工作`,`<p>${deg(S)?'畢業了！履歷投出去，這些公司回覆了你。':'沒有大學學歷，有些門檻比較高；但也有人邊工作邊讀進修部，一樣走得很遠。'}</p>`);
@@ -378,14 +377,15 @@ function renderEnd(){
   const share=`【會計人生模擬器】${S.name?S.name+'的人生｜':''}種子 ${S.seed}｜${title}｜稱號：${(S.titles||[]).map(k=>TITLES[k].n).join('、')}｜${eduLine()}｜最高職位：${S.peak?.t||'—'}｜淨資產 ${fmt(nw)} 萬｜成就：${[...S.achv].join('、')||'無'}`;
   $('main').innerHTML=`<div class="card">
     <span class="stamp">${S.endType==='death'?'突 然 關 帳':S.endType==='crash'?'強制關帳':S.endType==='fire'?'提前結帳':'結 帳 完 畢'}</span>
-    <div class="ending-title">${title}</div>
+    <div class="ending-title"><span>${title}</span></div>
     <p class="lead fs16">${desc}</p>
-    <div class="row mt4"><button class="btn gold" id="shot">📸 存成貼文圖</button><button class="btn gold" id="shot2">📱 限動尺寸</button><button class="btn ghost" id="cx2">📖 人生圖鑑 ${codexPct()}%</button><button class="btn ghost" id="clink">🔗 邀朋友挑戰同一個世界</button><span class="copyok" id="clok"></span></div>
+    <div class="row mt4 endmain"><button class="btn" id="again" title="同一個世界種子，重新活一次">↻ 再活一次</button><button class="btn ghost" id="newg">🎲 換個人生</button></div>
+    <div class="row endbtns"><button class="btn gold" id="shot">📸 存成貼文圖</button><button class="btn gold" id="shot2">📱 限動尺寸</button><button class="btn ghost" id="cx2">📖 人生圖鑑 ${codexPct()}%</button><button class="btn ghost" id="clink">🔗 邀朋友挑戰<span class="long">同一個世界</span></button><button class="btn ghost" id="cp">📋 複製戰績</button><span class="copyok" id="clok"></span></div>
     <div class="split mt8">
       <div><h3>人生資產負債表（萬元）</h3><table class="ledger">
         <tr><td>期初存款（15 歲）</td><td class="n">${fmt2(cash0)}</td></tr>
         <tr><td>一生累積收入</td><td class="n">${fmt2(S.earn)}</td></tr>
-        ${spent>=0?`<tr><td>一生累積支出（含投資與其他損益）</td><td class="n neg">${par(-spent)}</td></tr>`:`<tr><td>投資與其他收入淨額（扣除支出後）</td><td class="n">${par(-spent)}</td></tr>`}
+        ${spent>=0?`<tr><td>一生支出（含投資損益）</td><td class="n neg">${par(-spent)}</td></tr>`:`<tr><td>投資與其他收入淨額（扣除支出後）</td><td class="n">${par(-spent)}</td></tr>`}
         ${house$?`<tr><td>購屋頭期款與房貸（轉為不動產）</td><td class="n neg">${par(-house$)}</td></tr>`:''}
         <tr class="sub"><td>現金與投資</td><td class="n ${S.cash<0?'neg':''}">${par(S.cash)}</td></tr>
         ${S.house?`<tr><td>不動產（淨值）</td><td class="n">${fmt2(nw-S.cash-(S.pen||0))}</td></tr>`:''}
@@ -400,21 +400,32 @@ function renderEnd(){
         <div class="kv"><span>總年資</span><span>${S.workYears} 年</span></div>
         <div class="kv"><span>換過的跑道</span><span>${jobs} 次</span></div>
         <div class="kv"><span>證照</span><span class="t">${Object.keys(S.certs).map(k=>k==='CPA'?'會計師':k).join('、')||'無'}</span></div>
-        <div class="kv"><span>家庭</span><span class="t">${S.married?'已婚':'單身'}${S.kids?`・${S.kids} 個孩子`:''}</span></div></div>
+        <div class="kv"><span>家庭</span><span class="t">${famText()}</span></div></div>
     </div>
-    <h3 class="mt18">淨資產走勢</h3>${nwChart()}
+    <h3 class="mt18">淨資產走勢與人生時間軸</h3><div id="nwc"></div>
     <h3 class="mt18">稱號</h3><div class="badges">${titleBadges(S)}</div>
     <h3 class="mt18">成就</h3><div class="badges">${[...S.achv].map(a=>`<span class="badge cert">${a}</span>`).join('')||'<span class="hint">平凡也是一種成就。</span>'}</div>
     <h3 class="mt18">人生日記帳</h3>
-    <div class="timeline">${S.log.map(l=>`<div><span class="y">${l.y}・${l.a} 歲</span><span>${l.t?`<b>${l.t}</b>　`:''}${l.h||'平靜的一年'}</span></div>`).join('')}</div>
-    <div class="row"><button class="btn" id="again">再活一次（同種子）</button><button class="btn ghost" id="newg">換個人生</button><button class="btn ghost" id="cp">複製戰績</button><span class="copyok" id="cpok"></span></div>
+    <div class="timeline${S.log.length>8?' fold':''}" id="tl">${S.log.map(l=>`<div><span class="y">${l.y}・${l.a} 歲</span><span>${l.t?`<b>${l.t}</b>　`:''}${l.h||'平靜的一年'}</span></div>`).join('')}</div>
+    ${S.log.length>8?`<button class="btn ghost sm mt8" id="tlx">展開全部 ${S.log.length} 年 ▾</button>`:''}
+    <div class="morehint" id="morehint">▾ 往下還有</div>
   </div>`;
+  const card=$('main').querySelector('.card'),mh=$('morehint');
+  const chk=()=>mh.classList.toggle('on',card.scrollHeight-card.scrollTop-card.clientHeight>40);card.addEventListener('scroll',chk,{passive:true});
+  const drawChart=()=>{const w=$('nwc');if(w)w.innerHTML=nwChart(w.clientWidth)};drawChart();
+  if(!window._nwResize){window._nwResize=1;let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{if(S&&S.stage==='end'&&S.endSeen&&$('nwc'))$('nwc').innerHTML=nwChart($('nwc').clientWidth)},150)})}
+  if($('tlx'))$('tlx').onclick=()=>{$('tl').classList.remove('fold');$('tlx').remove();chk()};
+  setTimeout(chk,50);
   $('shot').onclick=()=>shareImage('post');$('shot2').onclick=()=>shareImage('story');$('cx2').onclick=openCodex;
   $('clink').onclick=async()=>{const u=challengeLink();try{if(navigator.share){await navigator.share({title:'會計人生模擬器',text:`我活成了「${title}」，淨資產 ${fmt(nw)} 萬。同一個世界，換你來：`,url:u});return}await navigator.clipboard.writeText(u);$('clok').textContent='連結已複製！'}catch(e){$('clok').textContent=u}};
   $('again').onclick=()=>{ui.seed=S.seed;ui.sstep=1;setS(null);render()};
   $('newg').onclick=()=>{ui.seed=String(Math.floor(100000+rnd()*900000));ui.alloc={};ui.sstep=1;setS(null);render()};
-  $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(share);$('cpok').textContent='已複製！'}catch(e){$('cpok').textContent=share}};
+  $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(share);$('clok').textContent='戰績已複製！'}catch(e){$('clok').textContent=share}};
 }
+/* 稱號、特質的說明：手機沒有滑鼠移上去，改成點一下就在下面顯示 */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.badge[title]');if(!b)return;const box=b.closest('.badges');if(!box)return;
+  let tip=box.nextElementSibling;if(!tip||!tip.classList.contains('badgetip')){tip=document.createElement('div');tip.className='badgetip';box.after(tip)}
+  const same=tip.dataset.k===b.textContent;tip.dataset.k=same?'':b.textContent;tip.textContent=same?'':`${b.textContent.replace('★ ','')}：${b.title}`;tip.classList.toggle('on',!same)});
 let confirmReset=false;
 function setConfirmReset(v){confirmReset=v}
 const STRATN={balanced:'穩健平衡',career:'衝事業',cert:'考證照',life:'享受人生'};
@@ -422,9 +433,7 @@ const SPEEDN={150:'極速',450:'快',900:'中',1600:'慢'};
 function renderCtrl(){
   const c=$('ctrl');if(!c)return;
   document.body.classList.toggle('auto',AUTO.on);
-  const aiBtn=AI.state==='ready'?`<button class="btn ghost sm" id="aiT" title="每年有 ${AI.per} 個事件由 AI 依你的經歷即時生成">✨ AI 事件：${AI.on?(AI.per===2?'每年 2 題':'每年 1 題'):'關'}</button>`:AI.state==='denied'?'<span class="hint">AI 事件未授權</span>':'';
-  const bind=()=>{if($('aiT'))$('aiT').onclick=()=>{if(!AI.on){AI.on=true;AI.per=1}else if(AI.per===1)AI.per=2;else AI.on=false;renderCtrl()}};
-  if(!S){c.innerHTML=aiBtn;bind();return}
+  if(!S){c.innerHTML='';return}
   if(S.stage==='end'){c.innerHTML='';confirmReset=false;return}
   if(AUTO.on){
     c.innerHTML=`<div class="confirm run"><span>▶ 自動模擬中・${STRATN[AUTO.strat]}・${SPEEDN[AUTO.speed]}</span><button class="btn sm" id="apause">⏸ 暫停</button></div>`;
@@ -441,15 +450,7 @@ function renderCtrl(){
     $('ago').onclick=()=>{AUTO.strat=$('astrat').value;AUTO.speed=+$('aspd').value;autoStart()};
     $('acancel').onclick=()=>{AUTO.panel=false;renderCtrl()};return;
   }
-  c.innerHTML=`${aiBtn}<button class="btn ghost sm" id="aopen">▶ 自動模擬</button><button class="btn ghost sm" id="rst">↺ 重新人生</button>`;
-  bind();
+  c.innerHTML=`<button class="btn ghost sm" id="aopen">▶ 自動模擬</button><button class="btn ghost sm" id="rst">↺ 重新人生</button>`;
   $('aopen').onclick=()=>{AUTO.panel=true;renderCtrl()};
   $('rst').onclick=()=>{confirmReset=true;renderCtrl()};
-}
-function renderAIWait(){
-  $('main').innerHTML=`<div class="grid"><div><div class="card">${phaseBar('event')}${stageHead()}
-    <div class="aiload"><div class="spin"></div><div><b>AI 正在依照你的人生經歷編寫劇情……</b><div class="hint">通常需要幾秒鐘。</div></div></div>
-    <div class="row"><button class="btn ghost sm" id="aiskip">不等了，用一般事件</button></div>
-  </div></div><div>${sidebar()}</div></div>`;
-  $('aiskip').onclick=()=>{const r=S.aiReqs&&S.aiReqs[S.evN];if(r)r.st='skip';nextEvent()};
 }

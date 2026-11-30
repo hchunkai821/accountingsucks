@@ -122,7 +122,11 @@ const CAST={bff:'Kevin',teacher:'吳岱璋老師'};
 function castTok(t){return typeof t==='string'?t.replace(/\{(bff|teacher)\}/g,(m,k)=>CAST[k]):t}
 /* 把 {rel}{shop}{food}{book}{gift}{smell}{call}{name}{bff}{teacher} 換成這一局的內容 */
 function storyTok(t){t=castTok(t);if(typeof t!=='string'||!S)return t;const O=originOf();
-  return t.replace(/\{(rel|shop|food|book|gift|smell|call|name)\}/g,(m,k)=>k==='call'||k==='name'?callName():O[k])}
+  return t.replace(/\{(rel|shop|food|book|gift|smell|call|name|lover|bm|sp|uncle|bfgf)\}/g,(m,k)=>tokVal(k,O))}
+function tokVal(k,O){if(GTOK[k])return GTOK[k]();if(k==='call'||k==='name')return callName();return O[k]}
+/* 跟性別有關的稱呼：情人（男生玩家是 Ingrid，女生玩家是 Jarvis）、伴郎／伴娘；另一半的工作依種子固定 */
+const GTOK={lover:()=>S.gender==='f'?'Jarvis':'Ingrid',bm:()=>S.gender==='f'?'伴娘':'伴郎',
+  sp:()=>S.married?'另一半':'對方',uncle:()=>S.gender==='f'?'阿姨':'叔叔',bfgf:()=>S.gender==='f'?'女朋友':'男朋友'};/* 另一半（交往時叫「對方」）：除了 Kevin、吳岱璋老師和 Ingrid／Jarvis，角色都沒有名字 */
 function prologueLines(){const O=originOf();const L=O.pro(callName()).map(storyTok);return S.name?[`${S.name}，十五歲。`,...L]:L}
 /* 依年份挑一句，讓同一個階段每年讀起來不一樣 */
 function pickBy(arr,salt){return arr[Math.abs(seedHash(String(S.seed)+'|'+S.year+'|'+(salt||'')))%arr.length]}
@@ -148,7 +152,7 @@ function storyFor(){
     else p.push([
       '大一。你拖著行李箱走進宿舍，室友正在打電動。第一堂初級會計，教授在黑板上寫下「資產＝負債＋權益」，說：「這條公式，你們會用一輩子。」',
       '大二。中級會計讓一半的同學懷疑人生。期中考前一晚，{bff}傳訊息給你：「我在寫程式寫到崩潰，你呢？」你回：「我在算遞延所得稅，一樣崩潰。」',
-      '大三。審計、稅法、成本會計同時壓下來。系上學長回來分享四大的生活：「忙季每天加班到半夜，但你會學到最多。」你在筆記本上寫下兩個字：實習。',
+      '大三。審計、稅法、成本會計同時壓下來。學長回系上分享四大的生活：「忙季每天加班到半夜，但你會學到最多。」你在筆記本上寫下兩個字：實習。',
       '大四。畢業典禮還沒到，人生的岔路口已經在眼前：研究所、國考，還是直接進職場？{rel}說：「你自己決定就好，{shop}還撐得住。」'
     ][Math.min(S.sy,4)-1]);
   }else{
@@ -178,7 +182,7 @@ function storyFor(){
           '新聞又在報導某間公司做假帳。你想起{teacher}那句話：數字不會說謊，但做帳的人會。'
         ];
         if(S.married)life.push('回家時，家裡的燈還亮著。有人等你吃飯的感覺，是任何報表都算不出來的。');
-        if(S.kids)life.push('孩子問你：「爸媽的工作是什麼？」你拿出一張發票，從「借」和「貸」開始講起。');
+        if(S.kids)life.push(`孩子問你：「${S.gender==='f'?'媽媽':'爸爸'}，你的工作是什麼？」你拿出一張發票，從「借」和「貸」開始講起。`);
         if(S.house)life.push('房貸扣款的簡訊準時在每月五號響起。你看著那串數字，覺得自己終於成了一個大人。');
         if(S.cash<0)life.push('信用卡帳單比你想像的還長。身為會計，你最不想面對的，竟然是自己的帳。');
         p.push(pickBy(life,'life'));
@@ -191,7 +195,7 @@ function storyFor(){
 
 /* 換到新工作那一年，年初多一段「到職第一天」 */
 const JOB_INTRO={
-  big4:'報到第一天，你領到一台筆電、一張門禁卡，和一份密密麻麻的查核行事曆。學長說：「忙季來之前，先把家裡的事都處理好。」',
+  big4:'報到第一天，你領到一台筆電、一張門禁卡，和一份密密麻麻的查核行事曆。帶你的 學長說：「忙季來之前，先把家裡的事都處理好。」',
   tax:'稅務部的白板上寫著每個客戶的申報期限，紅色的那幾個，旁邊畫了骷髏頭。',
   local:'事務所在一棟老公寓的二樓，老闆娘泡了一壺茶給你：「我們這裡客戶多，但大家都像家人。」',
   corp:'財會部的同事指著一整排檔案櫃：「這些是這個月要對的帳。」你忽然很想念學校。',
@@ -217,7 +221,7 @@ const JOB_INTRO={
   legal:'你成了公司裡第一個同時看得懂合約和財報的人。業務部的人開始叫你「法務會計師」。',
   fsc:'你第一次以檢查員的身分走進銀行，大廳經理的笑容有點僵硬。你想起{teacher}那句話：做帳的人會說謊。',
   fas:'第一個案子，客戶要買一家公司。經理說：「我們的工作，是在他們付錢之前，找出所有的問題。」',
-  twse:'證交所的大樓很安靜。你負責審查的第一家公司，董事長是你大學學長。',
+  twse:'證交所的大樓很安靜。你負責審查的第一家公司，董事長是你大學的學長。',
   itaudit:'你的第一個稽核對象不是帳本，是一台伺服器。經理說：「現在的假帳，都藏在系統權限裡。」',
   erp:'第一個專案，你要把一家傳產工廠三十年的帳搬進新系統。老會計看著你說：「年輕人，我的 Excel 可是很準的。」',
   credit:'你分到的第一家公司，是小時候常去買東西的那家超市集團。現在，你要決定它值不值得 A。',
@@ -239,4 +243,3 @@ function epilogueText(){
     :t==='fire'?'你提早結清了人生這本帳。從此以後，每一天都只記收入。'
     :'借方是夢想，貸方是現實。而你，終於讓它們平衡了。');
 }
-function epilogueHtml(){return `<div class="story"><p>${epilogueText()}</p></div>`}

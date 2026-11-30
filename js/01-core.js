@@ -1,7 +1,7 @@
 /* 01-core.js — 核心：亂數（種子）、能力值、升級成本、稱號 TITLES、天賦 TRAITS、高中職 HSS、大學 UNIS、研究所 GRADS */
 "use strict";
 /* 版本號：唯一的來源。改版時只改這裡，再到 README 的「更新紀錄」補一行 */
-const VERSION='1.1.0';
+const VERSION='1.2.0';
 /* 玩家能輸入的東西（名字、種子、網址參數）一律先過濾，避免被塞進網頁變成程式碼 */
 const cleanSeed=v=>String(v==null?'':v).replace(/[^A-Za-z0-9_-]/g,'').slice(0,16);
 const cleanName=v=>String(v==null?'':v).replace(/[<>&"'`\\]/g,'').trim().slice(0,8);
@@ -20,11 +20,8 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:50;
 /* ================= STATS ================= */
 const STATN={aca:'學力',skill:'專業',eng:'英文',hp:'體力',mind:'心態',net:'人脈'};
 const SK=Object.keys(STATN);
-const STATD={aca:'考試、升學、國考',skill:'工作表現、證照、升遷',eng:'外商、海外、US CPA',hp:'撐過忙季的本錢',mind:'抗壓、面試、不崩潰',net:'升遷、客戶、機會'};
+const STATD={aca:'升學、證照和國家考試',skill:'工作表現、升遷門檻、能不能應徵',eng:'外商、新加坡、US CPA',hp:'撐過忙季的本錢。跌破 20 會被強制住院，跌破 10 會倒下',mind:'抗壓、面試。70 以上體力恢復比較快；低於 30 績效打折、報復性消費；跌到 0 會崩潰',net:'升遷門檻、工作機會、年終多一筆業績；失業時朋友會介紹工作'};
 const BASE={aca:24,skill:10,eng:22,hp:60,mind:55,net:12};
-const INIT_PTS=15;
-const stepUp=v=>v<60?3:v<80?2:1;
-function allocVal(v,n){for(let i=0;i<n;i++)v=Math.min(100,v+stepUp(v));return v}
 
 const COST=l=>l<30?1:l<45?2:l<60?3:l<72?4:l<82?6:l<92?9:13;
 function addExp(st,prog,k,pts){let lv=st[k],p=(prog[k]||0)+pts;while(lv<100&&p>=COST(lv)){p-=COST(lv);lv++}if(lv>=100)p=0;st[k]=lv;prog[k]=p}
@@ -58,13 +55,11 @@ const TITLES={
   moonlight:{n:'月光族',r:1,neg:1,d:'生活費 +15%',live:1.15},
   forever:{n:'萬年考生',r:1,neg:1,d:'證照考試擲骰 -2，但學力經驗 ×1.3',exam:-2,mul:{aca:1.3}},
   disaster:{n:'災星',r:1,neg:1,d:'突發事件機率 ×1.6',sud:1.6},
+  /* 只有出軌的劇情會給（special：不會隨機抽到） */
+  timemgr:{n:'時間管理大師',r:2,special:1,d:'每年體力 +2（出軌一直沒被抓到）',hpY:2},
+  scandal:{n:'人設崩壞',r:1,neg:1,special:1,d:'人脈經驗 ×0.8（出軌被抓到）',mul:{net:.8}},
 };
 const TCONF=[['glass','iron'],['glassheart','steelheart'],['chosen','jinx'],['star','disaster'],['moonlight','saver'],['earlybird','procrast'],['examgod','forever'],['butterfly','loner']];
-function pickTitle(r,have){
-  const c=Object.keys(TITLES).filter(k=>!have.includes(k)&&!TCONF.some(([a,b])=>(a===k&&have.includes(b))||(b===k&&have.includes(a))));
-  if(!c.length)return null;const w=c.map(k=>({1:6,2:3,3:1}[TITLES[k].r]));let x=r()*w.reduce((a,b)=>a+b,0);
-  for(let i=0;i<c.length;i++){x-=w[i];if(x<0)return c[i]}return c[c.length-1];
-}
 const TGAIN={aca:['genius','examgod','owl','allround'],skill:['numfreak','workaholic','allround'],eng:['bilingual'],hp:['iron','longevity'],mind:['steelheart'],net:['butterfly','interview','bossfav','charm'],luck:['chosen','star','lucky6','dicegod','investor']};
 const TLOSE={aca:['forever','procrast'],skill:['procrast'],eng:['loner'],hp:['glass'],mind:['glassheart'],net:['loner','moonlight'],luck:['jinx','disaster']};
 const TFLIP={chosen:'jinx',star:'disaster',iron:'glass',steelheart:'glassheart',butterfly:'loner',saver:'moonlight',earlybird:'procrast',examgod:'forever'};
@@ -79,7 +74,6 @@ function eventTitle(c,ok,roll){
   const pool=(ok?TGAIN:TLOSE)[st]||[];const cand=pool.filter(titleOK);
   return cand.length?giveTitle(pick(cand),ok?'挑戰成功':'挑戰失敗'):'';
 }
-function rollTitles(seed){const r=mulberry32(seedHash(seed+'|title'));const out=[pickTitle(r,[])];if(r()<.45){const k=pickTitle(r,out);if(k)out.push(k)}return out}
 function tl(s){return ((s||S||{}).titles||[]).map(k=>TITLES[k]).filter(Boolean)}
 function tSum(p,s){return tl(s).reduce((a,t)=>a+(t[p]||0),0)}
 function tMul(p,s){return tl(s).reduce((a,t)=>a*(t[p]||1),1)}
@@ -194,3 +188,5 @@ const GRADS=[
   {id:'yuntechb',n:'雲科會計系碩士班',g:'乙組（會計資訊組）',cut:44,pres:3,f:'gB',fx:'企業財會、資料分析加分'},
   {id:'pvtg',n:'私立大學會計系碩士班',g:'不分組',cut:36,pres:2,f:'gA',fx:'多兩年專業累積'},
 ];
+/* 老大幾歲（沒有小孩是 -1）：孩子相關的事件都用這個判斷，不要用自己的年紀去猜 */
+const kidAge=s=>s.kidY&&s.kidY.length?s.year-s.kidY[0]:-1;

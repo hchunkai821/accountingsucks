@@ -18,7 +18,7 @@ function newGame(){
     certs:{},cpa:0,uscpa:0,fans:0,clients:0,flags:{},love:0,married:false,kids:0,house:false,mortgage:0,
     log:[],burn:0,peak:null,earn:0,seen:{},stage:'prologue',acts:[],examT:null,ev:null,evRes:null,evN:0,report:null,offers:[],achv:new Set(),
     edu:{},port:0,hsRanks:[],uniRanks:[],bonusPts:0,ledger:[],exp:{},cfa:0,recent:[],dead:null,yearTitles:[],vc:{}};
-  S.name=cleanName(ui.name);originOf(S);S.season=ui.season!=null?ui.season:currentSeason();
+  S.name=cleanName(ui.name);S.gender=ui.gender==='f'?'f':'m';originOf(S);S.season=ui.season!=null?ui.season:currentSeason();
   S.jb={st:{...b0},prog:{...z}};S.jd=ui.sd.slice();S.jasg=S.jd.map(()=>null);S.jrolled=false;
   S.W=genWorld(ui.seed);
   render();
@@ -41,13 +41,13 @@ function applyEff(e,chips,label){
     if(k in S.st){let x=v;if(x<0&&k==='hp')x=Math.round(x*tMul('hpLoss'))||-1;if(x<0&&k==='mind')x=Math.round(x*tMul('mindLoss'))||-1;S.st[k]=clamp(S.st[k]+x,0,100);chips&&chips.push([STATN[k],x])}
     else if(k==='cash'){S.cash=money(S.cash+v);S.ledger.push([label||'其他',v]);chips&&chips.push(['存款',v,'萬'])}
     else if(k==='perf'){S.perf=clamp(S.perf+v,0,100);chips&&S.phase==='work'&&chips.push(['績效',v])}
-    else if(k==='love'){S.love+=v}
+    else if(k==='love'){loveBoost(v)}
     else if(k==='pt'){S.bonusPts+=v;chips&&chips.push(['明年點數',v])}
     else if(k==='port'){S.port+=v;chips&&chips.push(['學習歷程',v])}
     else if(k==='fans'){S.fans=Math.max(0,(S.fans||0)+v);chips&&chips.push(['訂閱',v,'萬'])}
+    else if(k==='clients'){S.clients=Math.max(0,(S.clients||0)+v);chips&&chips.push(['客戶',v,' 家'])}
   }
 }
-function overall(){const s=S.st;return Math.round(s.aca*.15+s.skill*.3+s.eng*.1+s.hp*.12+s.mind*.13+s.net*.2)}
 function jobTitle(s=S){
   if(s.phase==='hs')return s.edu.hs?.k==='voc'?'高職生':'高中生';
   if(s.phase==='uni')return s.job?.key==='grad'?'研究生':'大學生';
@@ -92,12 +92,7 @@ function setupPlan(){
   S.stage='plan';
 }
 function planRecalc(){const ap=applyDice(S.pb.st,S.pb.prog,S.dice,S.asg,S);S.st=ap.st;S.prog=ap.prog}
-function diceLeft(){return S.asg.filter(x=>!x).length}
-function needDice(){return diceLeft()>0&&SK.some(k=>S.st[k]<100)}
 function putDie(i,k){if(i==null||S.asg[i])return;if(S.st[k]>=100)return;S.asg[i]=k;planRecalc()}
-function clearDice(){S.asg=S.dice.map(()=>null);S.sel=null;planRecalc()}
-function ptsLeft(){return diceLeft()}
-function needPts(){return needDice()?1:0}
 function confirmPlan(){
   const chips=[];
   for(const id of S.acts){
@@ -109,32 +104,45 @@ function confirmPlan(){
     if(id==='research'){S.flags.research=1}
     if(id==='cpatrain'){S.flags.cpaTrain=1;chips.push(['會計師職前訓練完成',1,''])}
     if(id==='credits'){S.flags.credY=(S.flags.credY||0)+1;if(S.flags.credY>=2){S.flags.accCredits=1}}
-    if(id==='love'){if(rand()<.5+tSum('love')*.3)S.love++}
+    if(id==='love'){if(rand()<.5+tSum('love')*.3)loveBoost(1)}
     if(id==='side'){S.fans+=ri(0,3)+Math.floor(S.st.mind/40)}
     if(id==='invest'){S._invest=true}
     if(id==='cram'&&S.phase==='hs')S.flags.cramY=1;
   }
   if(S.trait==='liver')applyEff({hp:4});
   if(S.trait==='zen')applyEff({mind:4});
-  S.planChips=chips;S.evN=0;S.yearEvs=[];S.yearTitles=[];
+  S.planChips=chips;S.evN=0;S.yearEvs=[];S.yearTitles=[];S.lifeQ=[];
   S.sudSlot=rand()<(.12+(S.phase==='work'?.23:0)+(S.age>=50?.05:0))*tMul('sud')?ri(0,2):-1;
-  S.aiSlots=[];S.aiReqs=null;
-  if(aiActive()){
-    const slots=[0,1,2].filter(i=>i!==S.sudSlot);const chosen=[];
-    while(chosen.length<AI.per&&slots.length)chosen.push(slots.splice(Math.floor(rnd()*slots.length),1)[0]);
-    S.aiSlots=chosen;const reqs={};for(const i of chosen)reqs[i]=aiRequest(i);S.aiReqs=reqs;
-  }
   nextEvent();
 }
 function poolEvent(){
   const cool=e=>S.seen[e.id]==null||(!e.once&&S.year-S.seen[e.id]>=(e.cd||7));
-  const elig=EVENTS.filter(e=>{try{return e.w(S)&&!(e.once&&S.seen[e.id]!=null)&&!S.yearEvs.includes(e.id)}catch(_){return false}});
+  const self=inJob(S,...SELF_EMP);
+  const elig=EVENTS.filter(e=>{try{return e.w(S)&&!(e.once&&S.seen[e.id]!=null)&&!S.yearEvs.includes(e.id)&&!e.life&&!e.track&&!LOVE_OWNED.has(e.id)&&!(self&&OFFICE_ONLY.has(e.id))}catch(_){return false}});
   /* 家庭出身的劇情有優先權：抉擇事件很快出現，續集則在之後的某一年冒出來 */
   for(const e of elig)if(e.pri&&S.seen[e.id]==null&&rand()<e.pri)return e;
+  /* 自己開業的人（咖啡廳、自營會計師、自營記帳士、YouTuber）：一半以上的事件跟自己的工作有關 */
+  const own=self&&OWN_EV[S.job.key];
+  const unseenFirst=l=>{const f=l.filter(e=>S.seen[e.id]==null);return f.length?f:l};/* 專屬事件：還沒看過的先抽，全部看完才會重複 */
+  if(own){const cf=elig.filter(e=>own.has(e.id)&&cool(e));if(cf.length&&rand()<.6)return pick(unseenFirst(cf))}
+  /* 一般上班族：25% 的機會先從自己工作的專屬事件裡抽，做久了才有那個職業的味道 */
+  else if(S.phase==='work'&&S.job&&!S.job.special&&rand()<.25){const jf=elig.filter(e=>cool(e)&&isJobOwn(e));if(jf.length)return pick(unseenFirst(jf))}
   const fresh=elig.filter(e=>!e.rep&&S.seen[e.id]==null);
   const ok=elig.filter(e=>!e.rep&&cool(e));
   const pool=fresh.length?fresh:ok.length?ok:elig;
   return pool.length?pick(pool):null;
+}
+/* 感情線管離婚：舊的「感情變淡 → 離婚協議書」事件不再出現 */
+const LOVE_OWNED=new Set(['l_drift','l_divorce']);
+/* 感情事件和人生大事不佔每年三個事件的名額：三個事件之後才另外出現 */
+function lifeQueue(){
+  const q=loveTurn();const id=lifePick();if(id)q.push(EVENTS.find(e=>e.id===id));
+  return q;
+}
+function lifePick(){
+  const due=e=>e.life&&!(e.once&&S.seen[e.id]!=null)&&(S.seen[e.id]==null||S.year-S.seen[e.id]>=(e.cd||1));
+  for(const e of EVENTS){let ok=false;try{ok=due(e)&&e.w(S)}catch(_){ok=false}if(ok&&rand()<e.life)return e.id}
+  return null;
 }
 function suddenPick(){
   const elig=SUDDEN.filter(e=>{try{return (e.once?S.seen[e.id]==null:(S.seen[e.id]==null||S.year-S.seen[e.id]>=(e.cd||8)))&&e.w(S)}catch(_){return false}});
@@ -142,20 +150,12 @@ function suddenPick(){
 }
 function nextEvent(){
   let ev=null;
-  const reqs=S.aiReqs;
-  if(reqs&&S.aiSlots.includes(S.evN)){
-    const req=reqs[S.evN];
-    if(req&&req.st==='ok')ev=req.ev;
-    else if(req&&req.st==='loading'&&!AUTO.on){
-      S.stage='aiwait';render();
-      req.wait=()=>{if(S&&S.stage==='aiwait'&&S.aiReqs===reqs)nextEvent()};
-      setTimeout(()=>{if(S&&S.stage==='aiwait'&&S.aiReqs===reqs&&req.st==='loading'){req.st='timeout';nextEvent()}},30000);
-      return;
-    }
-  }
   if(!ev&&S.evN===S.sudSlot)ev=suddenPick();
   if(!ev)ev=poolEvent()||EVENTS.find(e=>e.id==='g_weekend');
-  if(!ev.ai){S.seen[ev.id]=S.year;S.vc[ev.id]=(S.vc[ev.id]||0)+1;ev=variant(ev,S.vc[ev.id])}
+  showEvent(ev);
+}
+function showEvent(ev){
+  if(!ev.raw){S.seen[ev.id]=S.year;S.vc[ev.id]=(S.vc[ev.id]||0)+1;ev=variant(ev,S.vc[ev.id])}
   S.ev=ev;S.yearEvs.push(ev.id);S.yearTitles.push(ev.t);S.recent.push(ev.t);if(S.recent.length>12)S.recent.shift();
   S.evRes=null;S.stage='event';render();
 }
@@ -167,7 +167,12 @@ function unluckyNow(s){return tChk('luck',s)<0}
 function tierDC(c){return c&&c.tier&&TIER_DC[c.tier]?TIER_DC[c.tier][luckyNow()?1:unluckyNow()?2:0]:null}
 function tierP(c){const dc=tierDC(c);return dc==null?null:(21-dc)/20}
 function chooseOpt(i){
-  const c=S.ev.c[i];const chips=[];
+  const c=S.ev.c[i];
+  if(c.run){/* 感情事件：選項自己決定結果（成功率不是固定的 35／50／70%） */
+    const o=c.run()||{};S.evRes={roll:o.roll==null?null:o.roll,mod:0,dc:o.dc,stat:null,ok:o.ok!==false,r:o.r||'',chips:o.chips||[],label:c.t};
+    S.evN++;S.stage='evres';render(true);return;
+  }
+  const chips=[];
   if(c.tag)S.flags[c.tag]=(S.flags[c.tag]||0)+1; /* 記住這個選擇，多年後可能有後果 */
   if(c.d){
     const stat=c.d.s,fixed=tierDC(c);const mod=fixed!=null?0:(stat?Math.floor((S.st[stat]-50)/10):0)+tChk(stat||'luck');const dc=fixed!=null?fixed:c.d.dc;
@@ -180,10 +185,16 @@ function chooseOpt(i){
     applyEff(c.e,chips,S.ev.t);if(c.f)S.flags[c.f]=1;const xt=c.fx?c.fx(S):'';
     S.evRes={r:c.r+(typeof xt==='string'&&xt?' '+xt:''),chips,label:c.t};
   }
-  if(S.ev.lethal&&S.st.hp<=0){if(rand()<.45*tMul('life')){S.dead=S.ev.lethal;S.evRes.r+=' ……醫護人員盡了全力，但這一次，你沒能撐過去。'}else{S.st.hp=8;S.evRes.r+=' 你在鬼門關前走了一回，奇蹟似地活了下來。'}}
-  S.evN++;S.stage='evres';render(true);
+  if(S.ev.lethal&&S.st.hp<=0){if(rand()<.3*tMul('life')){S.dead=S.ev.lethal;S.evRes.r+=' ……醫護人員盡了全力，但這一次，你沒能撐過去。'}else{S.st.hp=8;S.evRes.r+=' 你在鬼門關前走了一回，奇蹟似地活了下來。'}}
+  S.evN++;if(S.evN===3&&!S.ev.life&&!S.dead)S.lifeQ=lifeQueue();
+  S.stage='evres';render(true);
 }
-function afterEvent(){if(S.dead){endGame('death');return}if(S.evN<3)nextEvent();else yearEnd()}
+function afterEvent(){
+  if(S.dead){endGame('death');return}
+  if(S.evN<3){nextEvent();return}
+  if(S.lifeQ&&S.lifeQ.length){showEvent(S.lifeQ.shift());return}
+  yearEnd();
+}
 
 function examMod(E){
   const v=avg(E.st.map(k=>S.st[k]));
@@ -273,9 +284,13 @@ function yearEnd(){
     }
   }else if(S.job&&!(S.flags.hosp&&S.phase==='work')){
     const J=JOBS[S.job.key];
+    /* 心態太低（< 30）：工作效率變差，績效 −10 */
+    if(S.st.mind<30){S.perf=clamp(S.perf-10,0,100);notes.push(['bad',`😞 心態只剩 ${S.st.mind}：工作效率變差，績效 −10。`])}
     if(!J.special){
       const sal=jobSalary();const bonus=GOVJ.includes(S.job.key)?Math.round(sal*.125):Math.round(sal*S.perf/380*(J.bonusMul||1)*({1:1.3,0:1,'-1':.55}[econNow()]));
       inc=sal+bonus;L.push([`年薪（${J.lad[S.job.lvl][0]}）`,sal]);L.push([`年終獎金（績效 ${S.perf}）`,bonus]);
+      /* 人脈 60 以上：多一筆人脈帶來的案子和業績（人脈 80 約年薪的 6%） */
+      if(S.st.net>=60){const nb=Math.round(sal*(S.st.net-50)/500);if(nb>0){inc+=nb;L.push([`人脈帶來的案子和業績（人脈 ${S.st.net}）`,nb])}}
       S.job.lastInc=inc;
       if(S.job.key==='startup'){
         const r=rand();
@@ -288,6 +303,9 @@ function yearEnd(){
         const per=k==='selfcpa'?7:3.5,rent=k==='selfcpa'?50:22;
         S.clients=Math.max(0,S.clients+Math.floor(S.st.net/15)+ri(-2,3)+econNow()-Math.floor(S.clients/(k==='selfcpa'?6:8)));
         const g=Math.round(S.clients*per);inc=g-rent;L.push([`客戶 ${S.clients} 家 × ${per} 萬`,g]);L.push(['房租、人事、雜支',-rent]);
+        /* 連續兩年入不敷出、自己也在欠錢：事務所收起來，回去找工作（不然會一路欠到更生） */
+        S.flags.lossY=inc<0?(S.flags.lossY||0)+1:0;
+        if(S.flags.lossY>=2&&S.cash<0){S.flags.lossY=0;notes.push(['bad',`🏚️ 事務所連續兩年入不敷出，你也開始欠錢了。你把招牌拆下來，退掉辦公室，回去找工作。`]);S.flags.closeFirm=1}
       }else if(k==='creator'){
         const r=ri(1,20);S.fans=Math.max(0,S.fans+(r>=18?ri(6,12):r<=3?-ri(2,6):ri(-1,4)));
         inc=Math.round(S.fans*1.9+(r>=18?30:0));L.push([`業配與廣告分潤（${S.fans} 萬訂閱）`,inc]);
@@ -300,6 +318,7 @@ function yearEnd(){
     if(S.job)S.job.yrs++;
   }
   if(S.phase==='work'&&S.job){S.workYears++;S.exp[S.job.key]=(S.exp[S.job.key]||0)+1}
+  if(S.flags.closeFirm){S.flags.closeFirm=0;S.job=null;S.clients=0}
   if(S.flags.hosp&&S.phase==='work'){/* 去年被強制住院：今年沒有收入，私人公司可能直接不要你 */
     L.push(['住院休養，這一年沒有收入',0]);inc=0;S.flags.hosp=0;S.flags.hospNow=1;S.st.hp=Math.min(100,S.st.hp+20);
     L.push(['復健與回診',-15]);S.cash-=15;S.flags.hospN=(S.flags.hospN||0)+1;
@@ -307,16 +326,27 @@ function yearEnd(){
   S.cash+=inc;S.earn+=Math.max(0,inc);
   if(S.phase==='work'){
     if(inc>0){const ti=Math.max(0,inc-45);const br=[[59,.05],[133,.12],[266,.2],[498,.3],[1e9,.4]];let tax=0,lo=0;for(const [hi,r] of br){if(ti>lo)tax+=(Math.min(ti,hi)-lo)*r;lo=hi}tax=Math.round(tax);if(tax>0){L.push(['綜合所得稅',-tax]);S.cash-=tax}}
-    let live=S.age<30?24:28;if(S.married)live+=12;live+=kidsDep()*15;if(S.age>=30)live+=12;
+    let live=S.age<30?24:28;if(S.married)live+=12;if(S.age>=30)live+=12;
     if(inJob(S,'abroad'))live+=25;live+=Math.round(Math.max(0,inc-60)*.25);live=Math.round(live*tMul('live'));
     S.lastLive=live;
     if(S.flags.stuloan&&(S.flags.loanY||0)<6){S.flags.loanY=(S.flags.loanY||0)+1;L.push([`就學貸款還款（${S.flags.loanY}/6）`,-6]);S.cash-=6}
     if(S.flags.rent){L.push(['套房租金收入',9]);S.cash+=9}
     if(S.flags.etf&&S.cash>0){const g=Math.round(Math.min(S.cash,2000)*(.04+econNow()*.03));if(g){L.push(['定期定額投資報酬',g]);S.cash+=g}}
     if(econNow()<0&&S.job&&!S.job.special&&!GOVJ.includes(S.job.key)&&rand()<.06){notes.push(['bad','景氣衰退，公司裁員，你在名單上。']);S.job=null}
-    L.push(['生活費'+(S.married?'（含家庭）':'')+(S.age>=30?'＋孝親費':''),-live]);S.cash-=live;
+    const blue=S.st.mind<30;if(blue)live=Math.round(live*1.1);/* 心態太低：報復性消費，生活費 +10% */
+    /* 負債中：生活自動縮減 10%；更生期間（法院核定的還款計畫）縮減 20% */
+    const renewing=(S.flags.renewY||0)>0,inDebt=!renewing&&S.cash<0;
+    const longDebt=inDebt&&(S.flags.debtY||0)>=2;/* 欠超過兩年：搬回家住、能省的全部省掉，現實中大多數人會這樣撐過去 */
+    if(renewing)live=Math.round(live*.8);else if(longDebt)live=Math.round(live*.75);else if(inDebt)live=Math.round(live*.9);
+    let lifeNote='';if(renewing)lifeNote='（更生期間，只能過最基本的生活）';else if(longDebt)lifeNote='（欠款超過兩年，搬回家住，能省的全部省下來還債）';else if(inDebt)lifeNote='（負債中，搬到便宜的套房、少吃外食）';
+    L.push(['生活費'+(S.married?'（含家庭）':'')+(S.age>=30?'＋孝親費':'')+(blue?'（心情差，報復性消費 +10%）':'')+lifeNote,-live]);S.cash-=live;
+    if((S.flags.renewY||0)>0){S.flags.renewY--;if(!S.flags.renewY)notes.push(['good','⚖️ 更生的還款計畫走完了。你的信用，終於重新開始。'])}
+    if(S.flags.sequela){L.push(['後遺症的復健與回診',-5]);S.cash-=5}
     /* 沒買房就要租房（外派的住房已算在生活費裡） */
     {const rent=rentNow();if(rent){L.push(['房租',-rent]);S.cash-=rent}}
+    {const k=kidsDep();if(k){const c=Math.round(k*KID_COST*(S.married?.5:1)*tMul('live'));L.push([`養小孩（${k} 個，到 22 歲為止；${S.married?'另一半分擔一半':'一個人扛'}）`,-c]);S.cash-=c}}
+    if(S.flags.affair){L.push(['說不出口的開銷（約會、禮物、旅館）',-AFFAIR_COST]);S.cash-=AFFAIR_COST}
+    if(S.flags.kidLoan>0){S.flags.kidLoan--;L.push([`孩子還錢（借據，還剩 ${S.flags.kidLoan} 年）`,20]);S.cash+=20}
     if((S.flags.carY||0)>0){L.push([`車貸＋養車（車貸剩 ${S.flags.carY} 年）`,-14]);S.cash-=14;S.flags.carY--}
     else if(S.flags.car){L.push(['養車（油錢、保險、停車位）',-6]);S.cash-=6}
     if(S.love>0&&!S.married){const d=4+Math.min(S.love,3)*2;L.push(['約會、紀念日、一起旅行',-d]);S.cash-=d}
@@ -339,35 +369,49 @@ function yearEnd(){
   const hpT=68-Math.max(0,S.age-45)*1.2;/* 45 歲以後，身體自然恢復的目標越來越低 */
   let dh=Math.round((hpT-S.st.hp)*.2-str*.6+2),dm=Math.round((65-S.st.mind)*.2-str*.45+2);
   if(S.age>=45)dh-=2;if(S.age>=55)dh-=2;if(S.flags.gym)dh+=2;if(S.flags.cat)dm+=1;
+  if(S.st.mind>=70){dh+=3;notes.push(['',`😊 心態 ${S.st.mind}：心情好，身體也恢復得比較快（體力 +3）。`])}
   dh+=tSum('hpY');dm+=tSum('mindY');if(dh<0)dh=Math.round(dh*tMul('hpLoss'));if(dm<0)dm=Math.round(dm*tMul('mindLoss'));
   if(!S.job&&S.phase==='work')dm-=6;
   /* 出社會後欠錢要付利息；學生時期當作跟爸媽借的，不收利息，但還是自己的負債。
      信用卡循環利率依信用評等分級（法定上限 15%，多數人約 5%）：欠款第 1 年 5%，之後每年 +2.5%，第 5 年起 15%。
      前 30 萬（約信用卡額度）用循環利率，超過的部分轉成信用貸款／債務協商，利率 6%（不然會無限滾雪球）。
      存款回到正數，信用就慢慢恢復，下次欠款從 5% 重新算 */
-  if(S.cash<0&&S.phase==='work'){S.flags.debtY=(S.flags.debtY||0)+1;
-    const rate=Math.min(.15,.05+(S.flags.debtY-1)*.025),debt=-S.cash,card=Math.min(debt,30),loan=debt-card,i1=money(card*rate),i2=money(loan*.06);
+  if(S.cash<0&&S.phase==='work'){S.flags.debtY=(S.flags.debtY||0)+1;if(S.flags.debtY>=2)S.flags.wasDebt=1;/* 欠滿兩年才算，還清時會有里程碑 */
+    /* 債務協商（前置協商）：欠超過 100 萬、連續兩年以上，跟銀行協商成分期，利率降到 4% */
+    if(!S.flags.negotiate&&S.cash<-100&&S.flags.debtY>=2){S.flags.negotiate=1;notes.push(['bad','🤝 欠款超過 100 萬了。你去銀行申請債務協商：所有欠款改成分期，利率降到 4%，但信用紀錄上會留下一筆。'])}
+    const neg=S.flags.negotiate&&S.cash<0;
+    const rate=neg?.04:Math.min(.15,.05+(S.flags.debtY-1)*.025),debt=-S.cash,card=Math.min(debt,30),loan=debt-card,i1=money(card*rate),i2=money(loan*(neg?.04:.06));
     if(i1>0){L.push([`負債利息：信用卡循環（${+(rate*100).toFixed(1)}%，欠款第 ${S.flags.debtY} 年）`,-i1])}
-    if(i2>0){L.push(['負債利息：信用貸款／債務協商（6%）',-i2]);if(!S.flags.debtNote){S.flags.debtNote=1;notes.push(['bad','💳 欠款超過信用卡額度了。銀行把超過的部分轉成信用貸款，利率比較低，但你得慢慢還。'])}}
-    if(S.flags.debtY===3)notes.push(['bad','📉 連續欠款三年，你的信用評等越來越差，循環利率一直往上調。'])
-    S.cash=money(S.cash-i1-i2)}
+    if(i2>0){L.push([neg?'負債利息：債務協商（4%）':'負債利息：信用貸款（6%）',-i2]);if(!S.flags.debtNote){S.flags.debtNote=1;notes.push(['bad','💳 欠款超過信用卡額度了。銀行把超過的部分轉成信用貸款，利率比較低，但你得慢慢還。'])}}
+    if(S.flags.debtY===3&&!neg)notes.push(['bad','📉 連續欠款三年，你的信用評等越來越差，循環利率一直往上調。'])
+    S.cash=money(S.cash-i1-i2);
+    /* 消費者債務清理（更生）：欠超過 800 萬，向法院聲請更生。核定的還款計畫走完，剩下的債務免除；但這 6 年只能過最基本的生活 */
+    if(!S.flags.renew&&S.cash<-800&&S.age<62){S.flags.renew=1;S.flags.renewY=6;const cut=money(-S.cash*.5);S.cash=money(S.cash+cut);L.push(['消費者債務清理：更生後免除的債務',cut]);
+      notes.push(['bad',`⚖️ 欠款超過 800 萬，你向法院聲請更生。法院核定了 6 年的還款計畫，走完之後免除 ${fmt(cut)} 萬的債務。這 6 年，你只能過最基本的生活。`]);S.achv.add('更生人生')}
+    /* 房子被法拍：欠超過 150 萬、房貸還沒繳完，銀行把房子拿去拍賣（拍賣價約市價 7 成） */
+    if(S.house&&S.mortgage>0&&S.cash<-150){const sale=Math.round(HOUSE.price*.7),left=loanLeft(),back=sale-left;
+      S.cash=money(S.cash+back);S.house=false;S.mortgage=0;S.loan=0;L.push(['房子被法拍：拍賣價扣掉剩下的房貸',back]);
+      notes.push(['bad',`🏚️ 房貸繳不出來，銀行把房子拿去法拍了。拍賣價 ${sale} 萬，還完剩下的房貸 ${left} 萬，你拿回 ${back} 萬。之後要重新租房子。`]);S.achv.add('房子被法拍')}
+  }
   else if(S.phase==='work')S.flags.debtY=0;
   if(S.cash<0){if(S.phase==='work'){dm-=6;notes.push(['bad','存款變成紅字了。會計人最怕看到的括號，出現在自己的帳上。'])}else{dm-=2;notes.push(['bad',`你跟${originOf().rel}借了錢。${originOf().rel}說不急，但這筆帳，你自己記得。`])}}
   S.st.hp=clamp(S.st.hp+dh,0,100);S.st.mind=clamp(S.st.mind+dm,0,100);
   /* 體力上限：45 歲以後每年下降，休息也補不回來（65 歲剩 65） */
   const hpCap=Math.round(100-Math.max(0,S.age-45)*1.75);
   if(S.st.hp>hpCap){S.st.hp=hpCap;if(!S.flags.capNote){S.flags.capNote=1;notes.push(['bad',`身體開始走下坡了。你的體力上限剩 ${hpCap}，之後每年都會再少一點。`])}}
+  loveYearEnd(notes);
   // promotion
   let promoted=false;
   if(S.phase==='work'&&S.job&&!JOBS[S.job.key].special&&!S.flags.hospNow){
     const J2=JOBS[S.job.key];const nl=S.job.lvl+1;
     if(nl<J2.lad.length){
-      const rq=J2.req[nl];let okReq=S.job.yrs>=rq.y;const miss=[];
-      for(const k of ['skill','net','eng','mind'])if(rq[k]&&S.st[k]<rq[k]){okReq=false;miss.push(`${STATN[k]} ${rq[k]}`)}
+      const rq=J2.req[nl],boost=affairPromo();let okReq=S.job.yrs>=rq.y-(boost?1:0);const miss=[];
+      for(const k of ['skill','net','eng','mind'])if(rq[k]&&S.st[k]<rq[k]-(boost?10:0)){okReq=false;miss.push(`${STATN[k]} ${rq[k]}`)}
       if(rq.cert&&!S.certs[rq.cert]){okReq=false;miss.push('會計師證照')}
       if(okReq){
         const r=ri(1,20);const m=Math.floor(S.perf/10)-4+tSum('promo');
-        if(r+m>=10){S.job.lvl=nl;S.job.yrs=0;promoted=true;notes.push(['good',`升官了！你現在是「${J2.lad[nl][0]}」（擲骰 ${r}${sign(m)}）`]);
+        if(boost)notes.push(['',affairSet().help(lover())]);
+        if(boost||r+m>=10){S.job.lvl=nl;S.job.yrs=0;promoted=true;notes.push(['good',`升官了！你現在是「${J2.lad[nl][0]}」（擲骰 ${r}${sign(m)}）`]);
           if(S.job.key==='big4'&&nl===5)S.achv.add('四大合夥人');if(nl===J2.lad.length-1)S.achv.add(`登頂：${J2.lad[nl][0]}`)}
         else notes.push(['',`這次升遷名單沒有你。（擲骰 ${r}${sign(m)} < 10，績效越高越容易）`]);
       }else if(S.job.yrs>=rq.y&&miss.length)notes.push(['',`升「${J2.lad[nl][0]}」還差：${miss.join('、')}（記得配點！）`]);
@@ -378,7 +422,10 @@ function yearEnd(){
     if(!S.peak||v>S.peak.sal)S.peak={t:jobTitle(),sal:v,k:S.job.key};
   }
   if(S.phase==='work'&&!S.dead){
-    if(S.st.hp<10){S.dead='過勞';notes.push(['bad','你倒在辦公桌前。同事以為你只是又趴著睡著了。'])}
+    /* 體力跌破 10：一半的機會被救回來，但留下後遺症（每年回診 5 萬、心態 −5）；第二次就救不回來了 */
+    if(S.st.hp<10&&(S.flags.sequela||rand()<.5)){S.dead='過勞';notes.push(['bad','你倒在辦公桌前。同事以為你只是又趴著睡著了。'])}
+    else if(S.st.hp<10){S.flags.sequela=1;S.flags.hosp=1;const med=60;S.cash-=med;L.push(['過勞中風：急診、加護病房、復健',-med]);S.st.hp=25;S.st.mind=clamp(S.st.mind-5,0,100);
+      notes.push(['bad',`🚑 你在辦公桌前倒下，被同事送到急診。命救回來了，但留下了後遺症：以後每年都要回診復健，心態也回不到從前。醫藥費 ${med} 萬，明年一整年不能上班。`]);S.achv.add('從鬼門關回來')}
     else if(S.st.hp<20&&!S.flags.hosp){S.flags.hosp=1;const med=40+ri(0,20);S.cash-=med;L.push(['住院醫藥費（自費病房、看護）',-med]);
       notes.push(['bad',`🏥 體力跌破 20，醫生強制你住院。醫藥費 ${med} 萬，明年一整年不能上班，但房租和生活費照樣要繳。`])}
   }
@@ -410,6 +457,11 @@ function yearEnd(){
   S.log.push({y:S.year,a:S.age,t:identity(),h:hl.join('；')});
   S.flags.cram=0;S.flags.cramYdone=S.flags.cramY;
   S.offers=[];
+  /* 年金改革：公務人員退撫在 62 歲那年被砍 15%（勞退是個人帳戶，依法不會被砍） */
+  if(S.phase==='work'&&S.age===62&&S.job&&GOVJ.includes(S.job.key)&&S.pen>0&&!S.flags.penCut){S.flags.penCut=1;const c=Math.round(S.pen*.15);S.pen-=c;notes.push(['bad',`📰 年金改革上路，你的退撫專戶少了 ${c} 萬。你做了一輩子的公務員，退休前一年才知道這件事。`])}
+  /* 負債預測：存款一年比一年少，就算給你看 65 歲時會欠多少 */
+  if(S.phase==='work'&&S.cash<0&&S.lastCash!=null&&S.cash<S.lastCash&&S.age<64){const proj=Math.round(S.cash+(S.cash-S.lastCash)*(65-S.age));notes.push(['bad',`📉 照這個速度，65 歲時你會欠 ${fmt(-proj)} 萬。`])}
+  S.lastCash=S.cash;
   if(!crash){
     const q=(S.age<40?.0003:S.age<50?.0008:S.age<60?.002:.004)*(S.st.hp<20?3:S.st.hp<40?1.5:1)*tMul('life');
     if(rand()<q){S.dead=S.age<45?'一場突如其來的意外':'突發的疾病';notes.push(['bad','人生沒有預告。'])}
@@ -423,9 +475,10 @@ function yearEnd(){
   else if(S.phase==='uni'&&S.job?.key==='grad'&&S.job.yrs>=2){
     S.flags.master=1;S.edu.pres=Math.max(S.edu.pres||0,S.edu.grad.pres);
     if(S.edu.grad.f==='gI')S.certs['資料分析學程']=1;
-    S.achv.add('碩士畢業');S.job=null;S.phase='work';S.edu.deg=true;genOffers(true);next='gradwork';
+    S.achv.add('碩士畢業');S.job=null;S.phase='work';S.edu.deg=true;genOffers(true);next=armyDue()?'army':'gradwork';
   }else if(S.phase==='work')genOffers(!S.job);
-  (S.nwHist=S.nwHist||[]).push([S.age,netWorth()]);
+  if(S.netIntro){S.netIntro=0;if(S.offers.length)notes.push(['good',`🤝 人脈 ${S.st.net}：朋友介紹了工作機會給你。`])}
+  (S.nwHist=S.nwHist||[]).push([S.age,netWorth(),lifeSnap()]);
   S.report={L:[...L],notes,crash,next};S.stage='yearend';render();
 }
 
@@ -438,7 +491,9 @@ function genOffers(fresh){
   const fav=[];if(S.flags.gA)fav.push('big4','ib','abroad');if(S.flags.gB)fav.push('corp','data','inaudit');if(S.flags.gC)fav.push('tax','gov','forensic','fsc');if(S.flags.law)fav.push('lawyer','legal');if(S.certs.CPA)fav.push('fas','twse');const DF={fin:['bank','ib','fund','fintech'],cs:['data','erp','itaudit'],econ:['credit','fund'],taxm:['tax','gov','customs'],biz:['pm','startup','npo'],stat:['data','credit'],intl:['abroad','customs','fpa'],law:['lawyer','legal']};for(const x of dmList(S))fav.push(...(DF[DEPTS[x.k].flag]||[]));if(S.flags.gF||S.flags.fin)fav.push('ib','bank','fund','wealth');if(S.flags.cs)fav.push('swe','data','fintech');
   const hotJ=SECTORS[eraOf(S.year).hot].jobs;
   ladderKeys.sort((a,b)=>(fav.includes(b)?1:0)+(hotJ.includes(b)?1:0)-(fav.includes(a)?1:0)-(hotJ.includes(a)?1:0));
-  let n=fresh?3:(rand()<.35+S.st.net/250?1:0);
+  let n=fresh?3:(rand()<.35?1:0);
+  /* 人脈：越高越常有朋友介紹工作（人脈 50 約 20%、80 約 32%）；失業時人脈 55 以上，一定有人介紹 */
+  if(S.phase==='work'&&(rand()<S.st.net/250||(!S.job&&S.st.net>=55))){n++;S.netIntro=1}
   if(fresh&&(S.edu.pres||0)>=4)n++;
   n+=econNow();if(fresh)n=Math.max(n,2);n=Math.max(n,0);
   if(S.acts.includes('hunt'))n+=2;if(S.flags.headhunt){n+=1;S.flags.headhunt=0}
@@ -578,7 +633,7 @@ function retake(){S.flags.retake=1;S.log.push({y:S.year,a:S.age,t:'',h:'決定�
 function goWorkHS(){
   S.phase='work';S.edu.deg=false;S.edu.major=null;
   S.log.push({y:S.year,a:S.age,t:'',h:'高中職畢業，直接投入職場'});S.achv.add('早早出社會');
-  genOffers(true);S.report={L:[],notes:[],next:'jobhunt'};S.stage='jobhunt';render();
+  genOffers(true);toJobhunt();
 }
 
 /* ================= ADMISSION（研究所） ================= */
@@ -605,7 +660,21 @@ function enterGrad(id){
 function skipGrad(){
   S.phase='work';S.edu.deg=true;
   S.log.push({y:S.year,a:S.age,t:'',h:'大學畢業，直接就業'});
-  genOffers(true);S.report={L:[],notes:[],next:'jobhunt'};S.stage='jobhunt';render();
+  genOffers(true);toJobhunt();
+}
+/* 兵役：2005 年以後出生的役男服一年期義務役（2024 年起）。男生畢業後先當兵，退伍才開始找工作 */
+const ARMY={
+  field:{n:'服義務役，下部隊',fx:'體力 +6・人脈 +2・心態 −3',e:{hp:6,net:2,mind:-3},r:'跑了一年的五千公尺，退伍那天，是你這輩子體能最好的時候。'},
+  alt:{n:'申請替代役，到區公所服務',fx:'人脈 +3・心態 +2',e:{net:3,mind:2},r:'你在區公所幫里民填各種表格，學會了怎麼跟各式各樣的人打交道。'},
+};
+function armyDue(){return S.gender==='m'&&!S.flags.army&&S.phase==='work'&&!S.job}
+function toJobhunt(){S.report={L:[],notes:[],next:'jobhunt'};S.stage=armyDue()?'army':'jobhunt';render()}
+function serveArmy(k){
+  const a=ARMY[k],chips=[];S.flags.army=k;applyEff(a.e,chips,'服役');
+  S.cash=money(S.cash+15);chips.push(['存下的薪水',15,' 萬']);
+  logPush('armyok'+S.year,'good',`🪖 ${a.n.replace('申請','')}`,`<p>${a.r}一年期義務役月薪約 2.6 萬，扣掉開銷，你存下了 15 萬。</p>${chipHtml(chips)}`);
+  S.log.push({y:S.year,a:S.age,t:'',h:'🪖 服完一年義務役，退伍了'});S.achv.add('光榮退伍');
+  S.age++;S.year++;genOffers(true);S.report={L:[],notes:[],next:'jobhunt'};S.stage='jobhunt';render();
 }
 
 /* ================= ENDING ================= */
@@ -617,6 +686,7 @@ function fireTarget(){const car=(S.flags.carY||0)>0?14:S.flags.car?6:0,love=S.lo
   return Math.max(2000,((S.lastLive||40)+rentNow()+car+love)*25+kidsDep()*200+(S.mortgage>0?loanLeft():0))}
 function fireOK(){return S.phase==='work'&&S.age>=35&&S.cash>=fireTarget()}
 /* 還要養的小孩：出生後 22 年內（大學畢業前）才算開銷 */
+const KID_COST=20,AFFAIR_COST=18;/* 每個小孩每年 20 萬（到 22 歲），已婚時另一半分擔一半；出軌每年 18 萬 */
 function kidsDep(){return S.kidY?S.kidY.filter(y=>S.year-y<22).length:S.kids}
 /* 房子：房價 1400 萬、頭期 250 萬、貸款 1150 萬、利率 2%、30 年本息平均攤還（每年約 51 萬）。
    房產淨值＝房價－還沒還的貸款，所以買房當下淨資產不變 */
@@ -644,7 +714,9 @@ function lifeLedger(){const cash0=3+(TRAITS[S.trait].cash||0),house=S.houseSpent
   return {cash0,earn:S.earn,house,spent:money(cash0+S.earn-S.cash-house),cash:S.cash,prop:money(nw-S.cash-(S.pen||0)),pen:S.pen||0,nw,pv:presentValue(nw,S.age-15)}}
 function endPrologue(){S.stage='junior';render()}
 function currentSeason(d){d=d||new Date();const m=d.getMonth()+1;return m<=3?'busy':m===5?'tax':m>=6&&m<=8?'summer':m>=11?'yearend':''}
-function endGame(type){S.endType=type;S.stage='end';render()}
+/* 每年記一次人生狀態，結算頁的時間軸用前後兩年比較，找出哪一年交往、結婚、升遷、買房… */
+function lifeSnap(){return {st:S.lv?S.lv.st:'single',k:S.kids||0,h:S.house?1:0,j:S.job?S.job.key:'',l:S.job?S.job.lvl||0:0,c:Object.keys(S.certs||{}).length}}
+function endGame(type){const h=S.nwHist;if(h&&h.length&&h[h.length-1][0]<S.age)h.push([S.age,netWorth(),lifeSnap()]);S.endType=type;S.stage='end';render()}
 function endingTitle(){
   const t=S.endType,k=S.peak?.k,nw=netWorth();
   if(t==='death')return['人生突然關帳',`${S.age} 歲那年，${S.dead}讓你的人生帳本提早畫上了雙線。沒有人準備好，但你留下的每一筆分錄，都有人記得。`];
